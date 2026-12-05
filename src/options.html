@@ -4,27 +4,66 @@
   <meta charset="utf-8" />
   <title>Scholar Profile Insights – Settings</title>
   <style>
-    body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 20px; color: #1f2328; }
+    :root { --bg: #fff; --text: #1f2328; --muted: #5f6670; --border: #d0d5dd; --soft: #f2f4f7; --accent: #1a56db; --accent-soft: #e8efff; --good: #1a7f4b; --bad: #b42318; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #16181d; --text: #e6e8eb; --muted: #a0a7b3; --border: #3a404b; --soft: #232730; --accent: #7aa2ff; --accent-soft: #1f2a44; --good: #4cc38a; --bad: #ff8a80; }
+    }
+    body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 20px; color: var(--text); background: var(--bg); }
+    a { color: var(--accent); }
+    .welcome { background: var(--accent-soft); border-radius: 12px; padding: 14px 18px; margin: 16px 0; }
+    .welcome h2 { margin-top: 0; }
+    .steps li { margin-bottom: 8px; }
+    .faq dt { font-weight: 600; margin-top: 10px; }
+    .faq dd { margin: 2px 0 0; color: var(--muted); }
+    hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0 0; }
     h1 { font-size: 22px; margin-bottom: 4px; }
     h2 { font-size: 16px; margin: 28px 0 6px; }
-    p.hint { color: #5f6670; margin: 4px 0 10px; }
-    textarea, input[type=number] { font: inherit; width: 100%; padding: 8px; border: 1px solid #d0d5dd; border-radius: 8px; }
+    p.hint { color: var(--muted); margin: 4px 0 10px; }
+    textarea, input[type=number] { font: inherit; width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
     textarea { min-height: 110px; }
     input[type=number] { width: 110px; }
-    button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid #1a56db; background: #1a56db; color: #fff; cursor: pointer; }
-    button.secondary { background: #fff; color: #1f2328; border-color: #d0d5dd; }
+    button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+    button.secondary { background: var(--bg); color: var(--text); border-color: var(--border); }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    .status { color: #1a7f4b; min-height: 1.5em; }
-    .error { color: #b42318; }
-    code { background: #f2f4f7; padding: 1px 5px; border-radius: 4px; }
+    .status { color: var(--good); min-height: 1.5em; }
+    .error { color: var(--bad); }
+    code { background: var(--soft); padding: 1px 5px; border-radius: 4px; }
     ol li { margin-bottom: 4px; }
   </style>
 </head>
 <body>
   <h1>Scholar Profile Insights</h1>
-  <p class="hint">Settings are stored in your browser only.</p>
+  <p class="hint">Free · everything is computed in your browser, nothing is sent to any server.</p>
   <p class="hint">Developed by <b>Syed Tahir Ali Shah</b> — <a href="https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897" target="_blank" rel="noopener">Follow on LinkedIn</a></p>
 
+  <section class="welcome" id="welcome" hidden>
+    <h2>Welcome! The extension is installed 🎉</h2>
+    <p>Open any Google Scholar profile (yours or anyone's) and an insights panel appears above the list of articles. Pin the extension (puzzle icon → pin) for quick access to search and recent profiles.</p>
+    <p><a href="https://scholar.google.com/citations?hl=en&view_op=list_works" target="_blank" rel="noopener"><b>Open my Google Scholar profile →</b></a></p>
+  </section>
+
+  <section id="help">
+    <h2>How to use</h2>
+    <ol class="steps">
+      <li><b>Open a Scholar profile.</b> The panel loads every paper (not only the first 20) and shows the key numbers. Point at a number marked ⓘ to see what it means.</li>
+      <li><b>Explore the tabs.</b> Overview (author position, type, quartile, open access), Trends (new citations since your last visit, rising papers, per-year charts), People &amp; Top 2%, Health (duplicates, wrong papers, missing data) and More indices (g, m, hI-norm, e…).</li>
+      <li><b>Click any bar or red health item</b> to list exactly those papers. Use the search box to find a paper by title, venue or co-author.</li>
+      <li><b>Run Deep scan once</b> for full author lists, exact publication types, citations per year and free PDF links. It opens each article page slowly so Scholar does not show a CAPTCHA; keep the tab open. Results are saved, so next time only new papers are read.</li>
+      <li><b>Export ▾</b> gives an Excel file (CSV), JSON, or a CV-ready publication list; <b>Share card</b> saves a LinkedIn-sized image of your numbers.</li>
+    </ol>
+    <dl class="faq">
+      <dt>A paper says "Name not found".</dt>
+      <dd>Either it was added to the profile by mistake, or your name is spelled differently in that paper. If it is yours, add the spelling under "Your name variants" below.</dd>
+      <dt>Scholar showed a CAPTCHA.</dt>
+      <dd>Solve it on the Scholar page and run Deep scan again later; finished papers are kept. A higher "Deep scan speed" value below makes it rarer.</dd>
+      <dt>"The extension was updated. Refresh this page".</dt>
+      <dd>After an update Chrome disconnects pages that were already open. Press F5 on the Scholar page.</dd>
+      <dt>How do I see Q1–Q4 quartiles?</dt>
+      <dd>Import the free SCImago list under "Journal quartiles" below (one minute, once a year).</dd>
+    </dl>
+  </section>
+
+  <hr />
   <h2>Your name variants</h2>
   <p class="hint">One per line, exactly as Scholar prints them in author lists (for example <code>STA Shah</code>, <code>ST Ali Shah</code>). The profile name is matched automatically; add variants only when a paper shows "Name not found".</p>
   <textarea id="aliases" spellcheck="false"></textarea>
@@ -37,7 +76,7 @@
   <p class="hint">Small tags under each paper in Scholar's own list: type, quartile, your author position, free PDF.</p>
   <label class="row"><input id="badges" type="checkbox" /> Show badges</label>
 
-  <div class="row" style="margin-top:16px"><button id="save">Save settings</button><span id="saveStatus" class="status"></span></div>
+  <p class="hint">Changes are saved automatically. <span id="saveStatus" class="status"></span></p>
 
   <h2>Journal quartiles (SCImago)</h2>
   <p class="hint">Quartiles come from the free SCImago Journal Rank list. To load it:</p>

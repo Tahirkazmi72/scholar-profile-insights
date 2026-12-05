@@ -29,6 +29,12 @@ data is sent anywhere.
   list (Aug 2025 update, 2024 data; career-long and single-year), with overall and subfield rank.
   Matched by name, with a check mark when the institution also matches.
 - **Share card:** a 1200×630 PNG summary of the profile for LinkedIn, a CV or slides.
+- **Search:** find any paper by title, venue, co-author or year.
+- **Plain-language help:** point at any number marked ⓘ to see what it means; a one-time
+  quick tour, and a "How to use" guide that opens on install.
+- **Toolbar popup:** search Scholar for a researcher and reopen recently viewed profiles.
+- **Deep scan progress:** a progress bar with the time left; the button shows the expected
+  duration before you start.
 
 ## Deep scan
 

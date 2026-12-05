@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Scholar Profile Insights",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Author position, publication types, journal quartiles, open access, extra indices and profile health checks on Google Scholar profiles.",
   "homepage_url": "https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897",
   "icons": {
@@ -10,28 +10,43 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Scholar Profile Insights – settings",
+    "default_title": "Scholar Profile Insights",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png"
-    }
+    },
+    "default_popup": "src/popup.html"
   },
   "background": {
     "service_worker": "src/background.js"
   },
   "options_page": "src/options.html",
-  "permissions": ["storage", "unlimitedStorage"],
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
   "content_scripts": [
     {
-      "matches": ["https://scholar.google.com/citations*"],
-      "js": ["src/analyze.js", "src/scholar.js", "src/sharecard.js", "src/content.js"],
+      "matches": [
+        "https://scholar.google.com/citations*"
+      ],
+      "js": [
+        "src/analyze.js",
+        "src/scholar.js",
+        "src/sharecard.js",
+        "src/content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["src/panel.css"],
-      "matches": ["https://scholar.google.com/*"]
+      "resources": [
+        "src/panel.css"
+      ],
+      "matches": [
+        "https://scholar.google.com/*"
+      ]
     }
   ]
 }

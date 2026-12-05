@@ -35,6 +35,10 @@
     stopScan: false,
     filter: null,
     collapsed: false,
+    progress: null,
+    loadError: false,
+    tipDismissed: true,
+    flashTimer: null,
   };
 
   // ---------- storage ----------
@@ -42,11 +46,12 @@
   const detailsKey = (id) => `details:${id}`;
 
   async function loadSettings() {
-    const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5, collapsed: false, badges: true, tab: "overview" });
+    const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5, collapsed: false, badges: true, tab: "overview", tipDismissed: false });
     state.settings.aliases = synced.aliases.split("\n").map((s) => s.trim()).filter(Boolean);
     state.settings.deepDelay = Math.max(3, Number(synced.deepDelay) || 5);
     state.settings.badges = synced.badges !== false;
     state.collapsed = Boolean(synced.collapsed);
+    state.tipDismissed = Boolean(synced.tipDismissed);
     state.tab = TABS.some(([id]) => id === synced.tab) ? synced.tab : "overview";
     const local = await store.get("sjrMap");
     state.sjr = local.sjrMap || null;
@@ -110,23 +115,40 @@
     titleBox.append(el("strong", null, "Profile insights"), el("span", "muted", statusText || ""));
     const actions = el("div", "actions");
     if (state.result) {
+      const todo = todoPapers().length;
       if (state.scanning) {
         actions.append(button("Stop scan", () => { state.stopScan = true; }, "btn warn"));
+      } else if (todo) {
+        const scan = button(`Deep scan · ${duration(todo * (state.settings.deepDelay + 1.75))}`, deepScan, "btn primary");
+        scan.title = `Opens each of ${todo} article pages slowly (to avoid a CAPTCHA) to read full author lists, the exact publication type, citations per year and free PDF links. Keep this tab open; you can stop at any time and it resumes later.`;
+        actions.append(scan);
       } else {
-        actions.append(button("Deep scan", deepScan, "btn primary"));
+        const done = button("Deep scan ✓", () => notify(`All ${state.rawPapers.length} papers are scanned. To read them again, clear the cache in Settings.`));
+        done.title = "Every paper has been scanned";
+        actions.append(done);
       }
       const exportMenu = el("details", "menu");
       const summary = el("summary", "btn", "Export ▾");
       const items = el("div", "menu-items");
       items.append(
         // The BOM makes Excel read the file as UTF-8 (names like "António" stay intact).
-        button("CSV (Excel)", () => download(`${slug()}-publications.csv`, `﻿${SPI.toCsv(state.result.papers)}`, "text/csv"), "menu-item"),
-        button("JSON", () => download(`${slug()}-insights.json`, JSON.stringify(exportJson(), null, 2), "application/json"), "menu-item"),
+        button("CSV (Excel)", () => {
+          download(`${slug()}-publications.csv`, `﻿${SPI.toCsv(state.result.papers)}`, "text/csv");
+          notify(`Saved ${slug()}-publications.csv to your Downloads folder.`);
+        }, "menu-item"),
+        button("JSON", () => {
+          download(`${slug()}-insights.json`, JSON.stringify(exportJson(), null, 2), "application/json");
+          notify(`Saved ${slug()}-insights.json to your Downloads folder.`);
+        }, "menu-item"),
         button("Copy CV list", copyMarkdown, "menu-item"),
       );
       exportMenu.append(summary, items);
       items.addEventListener("click", () => { exportMenu.open = false; });
-      actions.append(button("Share card", shareCard), exportMenu);
+      const share = button("Share card", shareCard);
+      share.title = "Download a 1200×630 image of your key numbers, ready to post on LinkedIn";
+      actions.append(share, exportMenu);
+    } else if (state.loadError) {
+      actions.append(button("Try again", start, "btn primary"));
     }
     actions.append(
       button("Settings", () => chrome.runtime.sendMessage({ type: "open-options" })),
@@ -138,9 +160,53 @@
 
   function tile(label, value, hint) {
     const t = el("div", "tile");
-    t.title = hint || "";
-    t.append(el("div", "tile-value", value), el("div", "tile-label", label));
+    t.append(el("div", "tile-value", value), el("div", "tile-label", hint ? `${label} ⓘ` : label));
+    if (hint) {
+      t.dataset.tip = `${label}: ${hint}`;
+      t.tabIndex = 0;
+    }
     return t;
+  }
+
+  // A line under a group of tiles that explains the number under the pointer (or keyboard focus).
+  const EXPLAIN_HINT = "Point at a number marked ⓘ to see what it means.";
+  function explained(tiles) {
+    const wrap = el("div", "tiles-wrap");
+    const explain = el("p", "explain", EXPLAIN_HINT);
+    const show = (event) => {
+      const t = event.target.closest && event.target.closest(".tile[data-tip]");
+      explain.textContent = t ? t.dataset.tip : EXPLAIN_HINT;
+      explain.classList.toggle("on", Boolean(t));
+    };
+    tiles.addEventListener("mouseover", show);
+    tiles.addEventListener("focusin", show);
+    tiles.addEventListener("mouseleave", () => { explain.textContent = EXPLAIN_HINT; explain.classList.remove("on"); });
+    wrap.append(tiles, explain);
+    return wrap;
+  }
+
+  // ---------- search ----------
+  const searchInput = el("input", "search");
+  searchInput.type = "search";
+  searchInput.placeholder = "Search papers, venues, co-authors…";
+  searchInput.setAttribute("aria-label", "Search your papers");
+  let searchTimer = null;
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      const q = searchInput.value.trim();
+      state.filter = q ? { kind: "search", value: q } : null;
+      render();
+    }, 200);
+  });
+
+  function searchPapers(query) {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return state.result.papers.filter((p) => {
+      const hay = [p.title, p.venue, p.venueName, p.authors, (p.fullAuthors || []).join(" "), p.year, p.publisher]
+        .filter(Boolean).join(" ").toLowerCase();
+      return terms.every((t) => hay.includes(t));
+    });
   }
 
   function breakdown(title, counts, order, labels, kind, note) {
@@ -272,6 +338,7 @@
     const f = state.filter;
     if (!f) return [];
     if (f.papers) return f.papers;
+    if (f.kind === "search") return searchPapers(f.value);
     const papers = state.result.papers;
     if (f.kind === "position") return papers.filter((p) => p.position === f.value);
     if (f.kind === "type") return papers.filter((p) => p.type === f.value);
@@ -285,12 +352,21 @@
   }
 
   function render(statusText) {
+    const searching = shadow.activeElement === searchInput;
     panel.replaceChildren();
     panel.classList.toggle("collapsed", state.collapsed);
     const r = state.result;
     const scanned = r ? r.papers.filter((p) => p.deepScanned).length : 0;
-    const status = statusText || (r ? `${r.papers.length} papers · deep-scanned ${scanned}/${r.papers.length}` : "");
+    let status = statusText || (r ? `${r.papers.length} papers · deep-scanned ${scanned}/${r.papers.length}` : "");
+    if (!statusText && r && state.collapsed) status = `${r.metrics.citations} citations · h-index ${r.metrics.h} · ${r.papers.length} papers`;
     panel.append(renderHeader(status));
+    if (state.scanning && state.progress) {
+      const bar = el("div", "progress");
+      const fill = el("span");
+      fill.style.width = `${Math.round((state.progress.done / Math.max(state.progress.total, 1)) * 100)}%`;
+      bar.append(fill);
+      panel.append(bar);
+    }
     if (state.collapsed || !r) return;
 
     const m = r.metrics;
@@ -300,33 +376,52 @@
     const key = el("div", "tiles compact");
     const newCites = state.changes ? state.changes.citations : null;
     key.append(
-      tile("Papers", m.papers),
-      tile("Citations", newCites ? `${m.citations} (+${newCites})` : m.citations, newCites ? `+${newCites} since ${state.changes.since}` : ""),
-      tile("h-index", m.h, "h papers with at least h citations each"),
-      tile("i10-index", m.i10),
+      tile("Papers", m.papers, "Publications on this Scholar profile"),
+      tile("Citations", newCites ? `${m.citations} (+${newCites})` : m.citations,
+        `Total citations counted by Google Scholar${newCites ? ` (+${newCites} since ${state.changes.since})` : ""}`),
+      tile("h-index", m.h, `${m.h} papers have at least ${m.h} citations each`),
+      tile("i10-index", m.i10, "Papers with at least 10 citations"),
       tile("Lead role", `${Math.round(m.leadershipShare * 100)}%`, "Share of papers as solo, first or last author"),
       tile("Growth", growth, "Citations in the last full year vs. the year before"),
     );
     if (state.top2) key.append(top2Tile());
-    panel.append(key);
+    panel.append(explained(key));
+
+    if (!state.tipDismissed) {
+      const tip = el("div", "tip");
+      tip.append(
+        el("span", null, "Quick tour: click any bar or red health item to list those papers · search box finds any paper · Deep scan reads full author lists, citations per year and free PDFs · Export ▾ gives an Excel file and a CV-ready list."),
+        button("Got it", async () => {
+          state.tipDismissed = true;
+          await chrome.storage.sync.set({ tipDismissed: true });
+          render();
+        }, "btn ghost"),
+      );
+      panel.append(tip);
+    }
 
     // Tabs keep the panel short; each tab scrolls inside a fixed height.
     const tabs = el("nav", "tabs");
     TABS.forEach(([id, label]) => {
-      const t = button(label, () => { state.tab = id; state.filter = null; chrome.storage.sync.set({ tab: id }); render(); }, `tab${state.tab === id ? " active" : ""}`);
+      const t = button(label, () => { state.tab = id; state.filter = null; chrome.storage.sync.set({ tab: id }); render(); }, `tab${state.tab === id && !(state.filter && state.filter.kind === "search") ? " active" : ""}`);
       tabs.append(t);
     });
-    panel.append(tabs);
+    if (!state.filter || state.filter.kind !== "search") searchInput.value = "";
+    const tabbar = el("div", "tabbar");
+    tabbar.append(tabs, searchInput);
+    panel.append(tabbar);
+    if (searching) searchInput.focus();
 
     const body = el("div", "tab-body");
     if (state.filter) {
       const box = el("div", "card wide filter");
       const head = el("div", "filter-head");
       const label = state.filter.kind === "health" ? state.filter.value
-        : (LABELS[state.filter.kind] && LABELS[state.filter.kind][state.filter.value]) || state.filter.value;
+        : state.filter.kind === "search" ? `Results for "${state.filter.value}"`
+          : (LABELS[state.filter.kind] && LABELS[state.filter.kind][state.filter.value]) || state.filter.value;
       const list = filteredPapers();
-      head.append(el("h3", null, `${label} (${list.length})`), button("Back", () => { state.filter = null; render(); }, "btn ghost"));
-      box.append(head, paperList(list));
+      head.append(el("h3", null, `${label} (${list.length})`), button("← Back", () => { state.filter = null; render(); }, "btn ghost"));
+      box.append(head, paperList(list, state.filter.kind === "search" ? "No paper matches. Try fewer or shorter words." : "None."));
       body.append(box);
     } else {
       const grid = el("div", "grid");
@@ -367,8 +462,9 @@
           tile("Papers (5 yrs)", m.papersLast5),
           tile("Academic age", `${m.academicAge} yrs`, `Since the first paper in ${m.firstYear}`),
         );
-        grid.append(all);
-        grid.append(el("p", "note wide", "Hover a number to see how it is computed."));
+        const wrap = explained(all);
+        wrap.classList.add("wide");
+        grid.append(wrap);
       }
       body.append(grid);
     }
@@ -607,7 +703,7 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }, "image/png");
-    render("Share card saved as a PNG (1200×630, the size LinkedIn uses).");
+    notify("Share card saved to Downloads as a PNG (1200×630, the size LinkedIn uses).");
   }
 
   // ---------- actions ----------
@@ -634,14 +730,18 @@
       render(RELOAD_MESSAGE);
       return;
     }
+    clearTimeout(state.flashTimer);
     state.scanning = true;
     state.stopScan = false;
-    const todo = state.rawPapers.filter((p) => p.id && (!state.details[p.id] || state.details[p.id].v !== SPI.DETAILS_VERSION));
+    const todo = todoPapers();
+    const started = Date.now();
     let done = 0;
     try {
       for (const paper of todo) {
         if (state.stopScan) break;
-        render(`Deep scan: ${done}/${todo.length} · ~${state.settings.deepDelay}s per paper to stay polite to Scholar`);
+        state.progress = { done, total: todo.length };
+        const perPaper = done ? (Date.now() - started) / done / 1000 : state.settings.deepDelay + 1.75;
+        render(`Deep scan ${done}/${todo.length} · about ${duration((todo.length - done) * perPaper)} left · keep this tab open`);
         const details = await SPI.loadArticleDetails(paper);
         state.details[paper.id] = details;
         await store.set({ [detailsKey(paper.id)]: details });
@@ -650,7 +750,9 @@
         await SPI.sleep(state.settings.deepDelay * 1000 + Math.random() * 1500);
       }
       state.scanning = false;
-      render(state.stopScan ? `Deep scan stopped after ${done} papers (saved; it resumes where it stopped).` : undefined);
+      notify(state.stopScan
+        ? `Deep scan stopped after ${done} papers. They are saved; the next scan continues from here.`
+        : `Deep scan finished: ${done} paper${done === 1 ? "" : "s"} read.`);
     } catch (error) {
       state.scanning = false;
       recompute();
@@ -662,6 +764,37 @@
       }
       render(message);
     }
+  }
+
+  function todoPapers() {
+    return state.rawPapers.filter((p) => p.id && (!state.details[p.id] || state.details[p.id].v !== SPI.DETAILS_VERSION));
+  }
+
+  function duration(seconds) {
+    if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+    const minutes = Math.round(seconds / 60);
+    return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  }
+
+  // A message in the header that clears itself after a few seconds.
+  function notify(message) {
+    clearTimeout(state.flashTimer);
+    render(message);
+    state.flashTimer = setTimeout(() => { if (!state.scanning) render(); }, 7000);
+  }
+
+  // Recently opened profiles, listed in the toolbar popup.
+  async function rememberProfile() {
+    const { recentProfiles = [] } = await store.get("recentProfiles");
+    const entry = {
+      id: userId,
+      name: state.profile.name,
+      affiliation: state.profile.affiliation || "",
+      citations: state.result.metrics.citations,
+      h: state.result.metrics.h,
+      date: today(),
+    };
+    await store.set({ recentProfiles: [entry, ...recentProfiles.filter((p) => p.id !== userId)].slice(0, 6) });
   }
 
   function slug() {
@@ -692,13 +825,14 @@
   async function copyMarkdown() {
     try {
       await navigator.clipboard.writeText(SPI.toMarkdown(state.result.papers, state.profile.name));
-      render("Publication list copied as Markdown (your name in bold, grouped by type).");
+      notify("Publication list copied. Paste it into your CV (your name in bold, grouped by type).");
     } catch (error) {
       render(`Copy failed: ${error.message}`);
     }
   }
 
   async function start() {
+    state.loadError = false;
     await loadSettings();
     render("Loading all publications…");
     try {
@@ -710,8 +844,12 @@
       await updateHistory();
       render();
       loadTop2();
+      rememberProfile();
     } catch (error) {
-      render(error instanceof SPI.CaptchaError ? error.message : `Could not read the profile: ${error.message}`);
+      state.loadError = true;
+      render(error instanceof SPI.CaptchaError ? error.message
+        : isContextError(error) || !contextAlive() ? RELOAD_MESSAGE
+          : `Could not read the profile (${error.message}). Check your connection and try again.`);
     }
   }
 
