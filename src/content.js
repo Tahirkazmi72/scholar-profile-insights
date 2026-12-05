@@ -8,6 +8,8 @@
 
   const DEVELOPER_URL = "https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897";
 
+  const TABS = [["overview", "Overview"], ["trends", "Trends"], ["people", "People"], ["health", "Health"], ["indices", "More indices"]];
+
   const LABELS = {
     position: { first: "1st author", second: "2nd author", middle: "Middle", last: "Last author", solo: "Solo", unknown: "Not in shown list", absent: "Name not found" },
     type: { journal: "Journal", conference: "Conference", book: "Book / chapter", preprint: "Preprint", thesis: "Thesis", patent: "Patent", dataset: "Dataset / repo", unknown: "Unclassified" },
@@ -25,6 +27,8 @@
     result: null,
     settings: { aliases: [], deepDelay: 5, badges: true },
     changes: null,
+    tab: "overview",
+    top2: null,
     history: [],
     sjr: null,
     scanning: false,
@@ -38,11 +42,12 @@
   const detailsKey = (id) => `details:${id}`;
 
   async function loadSettings() {
-    const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5, collapsed: false, badges: true });
+    const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5, collapsed: false, badges: true, tab: "overview" });
     state.settings.aliases = synced.aliases.split("\n").map((s) => s.trim()).filter(Boolean);
     state.settings.deepDelay = Math.max(3, Number(synced.deepDelay) || 5);
     state.settings.badges = synced.badges !== false;
     state.collapsed = Boolean(synced.collapsed);
+    state.tab = TABS.some(([id]) => id === synced.tab) ? synced.tab : "overview";
     const local = await store.get("sjrMap");
     state.sjr = local.sjrMap || null;
   }
@@ -104,13 +109,18 @@
       } else {
         actions.append(button("Deep scan", deepScan, "btn primary"));
       }
-      actions.append(
+      const exportMenu = el("details", "menu");
+      const summary = el("summary", "btn", "Export ▾");
+      const items = el("div", "menu-items");
+      items.append(
         // The BOM makes Excel read the file as UTF-8 (names like "António" stay intact).
-        button("CSV", () => download(`${slug()}-publications.csv`, `﻿${SPI.toCsv(state.result.papers)}`, "text/csv")),
-        button("JSON", () => download(`${slug()}-insights.json`, JSON.stringify(exportJson(), null, 2), "application/json")),
-        button("Copy CV list", copyMarkdown),
-        button("Share card", shareCard),
+        button("CSV (Excel)", () => download(`${slug()}-publications.csv`, `﻿${SPI.toCsv(state.result.papers)}`, "text/csv"), "menu-item"),
+        button("JSON", () => download(`${slug()}-insights.json`, JSON.stringify(exportJson(), null, 2), "application/json"), "menu-item"),
+        button("Copy CV list", copyMarkdown, "menu-item"),
       );
+      exportMenu.append(summary, items);
+      items.addEventListener("click", () => { exportMenu.open = false; });
+      actions.append(button("Share card", shareCard), exportMenu);
     }
     actions.append(
       button("Settings", () => chrome.runtime.sendMessage({ type: "open-options" })),
@@ -278,65 +288,121 @@
     if (state.collapsed || !r) return;
 
     const m = r.metrics;
-    const tiles = el("div", "tiles");
-    tiles.append(
+    const growth = m.citationsGrowth === null ? "–" : `${m.citationsGrowth >= 0 ? "+" : ""}${Math.round(m.citationsGrowth * 100)}%`;
+
+    // Always-visible summary: one compact row of the key numbers.
+    const key = el("div", "tiles compact");
+    const newCites = state.changes ? state.changes.citations : null;
+    key.append(
       tile("Papers", m.papers),
-      tile("Citations", m.citations),
+      tile("Citations", newCites ? `${m.citations} (+${newCites})` : m.citations, newCites ? `+${newCites} since ${state.changes.since}` : ""),
       tile("h-index", m.h, "h papers with at least h citations each"),
-      tile("g-index", m.g, "Largest g where the top g papers have at least g² citations together"),
       tile("i10-index", m.i10),
-      tile("m-quotient", fmt(m.m, 2), `h-index ÷ academic age (${m.academicAge} years since ${m.firstYear})`),
-      tile("hI-norm", m.hNorm, "h-index after dividing each paper's citations by its number of authors (papers with a full author list only)"),
-      tile("e-index", fmt(m.e, 1), "Excess citations in the h-core beyond h²"),
-      tile("Cites / paper", fmt(m.avgCitations, 1)),
-      tile("Uncited", `${m.uncited}`),
       tile("Lead role", `${Math.round(m.leadershipShare * 100)}%`, "Share of papers as solo, first or last author"),
-      tile("Avg. authors", fmt(m.avgAuthors, 1), "Over papers whose author list is complete"),
-      tile("Fractional cites", fmt(m.fractionalCitations, 1), "Each paper's citations divided by its number of authors, summed"),
-      tile("Growth", m.citationsGrowth === null ? "–" : `${m.citationsGrowth >= 0 ? "+" : ""}${Math.round(m.citationsGrowth * 100)}%`, "Citations in the last full year vs. the year before"),
+      tile("Growth", growth, "Citations in the last full year vs. the year before"),
     );
-    panel.append(tiles);
+    if (state.top2) key.append(top2Tile());
+    panel.append(key);
 
-    const grid = el("div", "grid");
-    const unknownNote = r.positions.unknown
-      ? "\"Not in shown list\": Scholar shortened the author list. Run Deep scan to read full author lists."
-      : "";
-    grid.append(
-      breakdown("Author position", r.positions, ORDER.position, LABELS.position, "position", unknownNote),
-      breakdown("Publication type", r.types, ORDER.type, LABELS.type, "type", scanned < r.papers.length ? "Guessed from the venue text; Deep scan reads Scholar's exact type." : ""),
-      breakdown("Journal quartile (SJR)", state.sjr ? r.quartiles : {}, ORDER.quartile, null, "quartile",
-        state.sjr ? "From the SCImago list you imported (best quartile of the journal)." : "Import the free SCImago journal list under Settings to see Q1–Q4."),
-      breakdown("Open access", oaCounts(r.papers), ["Full text found", "No full text", "Not scanned"], null, "oa",
-        scanned ? "A free full text that Scholar links on the article page." : "Run Deep scan to check which papers have a free full text."),
-      yearChart("Papers per year", r.papersPerYear, "papers"),
-      yearChart("Citations per year", r.citationsPerYear, "citations"),
-      trackerCard(),
-      risingCard(r),
-      coauthorCard(r),
-      healthCard(r),
-    );
-    panel.append(grid);
-    decorateRows();
+    // Tabs keep the panel short; each tab scrolls inside a fixed height.
+    const tabs = el("nav", "tabs");
+    TABS.forEach(([id, label]) => {
+      const t = button(label, () => { state.tab = id; state.filter = null; chrome.storage.sync.set({ tab: id }); render(); }, `tab${state.tab === id ? " active" : ""}`);
+      tabs.append(t);
+    });
+    panel.append(tabs);
 
+    const body = el("div", "tab-body");
     if (state.filter) {
       const box = el("div", "card wide filter");
       const head = el("div", "filter-head");
       const label = state.filter.kind === "health" ? state.filter.value
         : (LABELS[state.filter.kind] && LABELS[state.filter.kind][state.filter.value]) || state.filter.value;
       const list = filteredPapers();
-      head.append(el("h3", null, `${label} (${list.length})`), button("Close", () => { state.filter = null; render(); }, "btn ghost"));
+      head.append(el("h3", null, `${label} (${list.length})`), button("Back", () => { state.filter = null; render(); }, "btn ghost"));
       box.append(head, paperList(list));
-      panel.append(box);
+      body.append(box);
+    } else {
+      const grid = el("div", "grid");
+      const unknownNote = r.positions.unknown
+        ? "\"Not in shown list\": Scholar shortened the author list. Run Deep scan to read full author lists."
+        : "";
+      if (state.tab === "overview") {
+        grid.append(
+          breakdown("Author position", r.positions, ORDER.position, LABELS.position, "position", unknownNote),
+          breakdown("Publication type", r.types, ORDER.type, LABELS.type, "type", scanned < r.papers.length ? "Guessed from the venue text; Deep scan reads Scholar's exact type." : ""),
+          breakdown("Journal quartile (SJR)", state.sjr ? r.quartiles : {}, ORDER.quartile, null, "quartile",
+            state.sjr ? "From the SCImago list you imported (best quartile of the journal)." : "Import the free SCImago journal list under Settings to see Q1–Q4."),
+          breakdown("Open access", oaCounts(r.papers), ["Full text found", "No full text", "Not scanned"], null, "oa",
+            scanned ? "A free full text that Scholar links on the article page." : "Run Deep scan to check which papers have a free full text."),
+        );
+      } else if (state.tab === "trends") {
+        grid.append(
+          trackerCard(),
+          risingCard(r),
+          yearChart("Citations per year", r.citationsPerYear, "citations"),
+          yearChart("Papers per year", r.papersPerYear, "papers"),
+        );
+      } else if (state.tab === "people") {
+        grid.append(coauthorCard(r), top2Card());
+      } else if (state.tab === "health") {
+        grid.append(healthCard(r));
+      } else if (state.tab === "indices") {
+        const all = el("div", "tiles wide");
+        all.append(
+          tile("g-index", m.g, "Largest g where the top g papers have at least g² citations together"),
+          tile("m-quotient", fmt(m.m, 2), `h-index ÷ academic age (${m.academicAge} years since ${m.firstYear})`),
+          tile("hI-norm", m.hNorm, "h-index after dividing each paper's citations by its number of authors (papers with a full author list only)"),
+          tile("e-index", fmt(m.e, 1), "Excess citations in the h-core beyond h²"),
+          tile("Cites / paper", fmt(m.avgCitations, 1)),
+          tile("Uncited", `${m.uncited}`),
+          tile("Avg. authors", fmt(m.avgAuthors, 1), "Over papers whose author list is complete"),
+          tile("Fractional cites", fmt(m.fractionalCitations, 1), "Each paper's citations divided by its number of authors, summed"),
+          tile("Papers (5 yrs)", m.papersLast5),
+          tile("Academic age", `${m.academicAge} yrs`, `Since the first paper in ${m.firstYear}`),
+        );
+        grid.append(all);
+        grid.append(el("p", "note wide", "Hover a number to see how it is computed."));
+      }
+      body.append(grid);
     }
+    panel.append(body);
+    decorateRows();
 
-    const foot = el("p", "note foot", "Computed in your browser from your public Scholar profile. Quartiles use the SCImago list you import; no data leaves your computer.");
-    const credit = el("p", "note credit", "Developed by ");
+    const credit = el("p", "note credit", "Computed in your browser · Developed by ");
     const author = el("a", null, "Syed Tahir Ali Shah");
     author.href = DEVELOPER_URL;
     author.target = "_blank";
     author.rel = "noopener";
-    credit.append(author, " · LinkedIn");
-    panel.append(foot, credit);
+    credit.append(author, " (LinkedIn)");
+    panel.append(credit);
+  }
+
+  // ---------- Top 2% scientists (Stanford/Elsevier list) ----------
+  // Filled by loadTop2() when the user has imported the list in Settings.
+  function top2Tile() {
+    const t = state.top2;
+    return tile("Top 2%", t.found ? "Listed" : "Not listed", t.found ? `${t.found.list} list ${t.year}: rank ${t.found.rank} in ${t.found.field}` : `No match by name in the ${t.year} list`);
+  }
+
+  function top2Card() {
+    const box = el("div", "card");
+    box.append(el("h3", null, "World's top 2% scientists"));
+    const t = state.top2;
+    if (!t) {
+      box.append(el("p", "muted", "Checks this profile against the Stanford/Elsevier top-2% list. Import the list once under Settings → Top 2% scientists."));
+      return box;
+    }
+    if (!t.found) {
+      box.append(el("p", null, `No match for "${state.profile.name}" in the ${t.year} list.`),
+        el("p", "note", "The list is built from Scopus profiles and ranks by a composite citation score within each subfield. A name match is a hint, not proof: check the institution."));
+      return box;
+    }
+    t.matches.forEach((mm) => {
+      box.append(el("p", null, `${mm.list}: rank ${mm.rank} · ${mm.field}`), el("p", "muted small", `${mm.name} · ${mm.institution} (${mm.country})`));
+    });
+    box.append(el("p", "note", "Matched by name; check that the institution is right."));
+    return box;
   }
 
   // ---------- citation tracker ----------
