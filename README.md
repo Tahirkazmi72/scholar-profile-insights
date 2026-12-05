@@ -63,7 +63,7 @@ Scholar pages; `src/content.js` draws the panel; `src/options.*` is the Settings
 
 ## Developer
 
-Developed by Syed Tahir Ali Shah — [LinkedIn](https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897).
+Developed by **Syed Tahir Ali Shah** — [Follow on LinkedIn](https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897)
 
 ## Data sources
 
