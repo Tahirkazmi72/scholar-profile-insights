@@ -28,12 +28,24 @@
   showSjrStatus();
   showCacheStatus();
 
-  $("save").addEventListener("click", async () => {
+  // Settings save themselves shortly after each change.
+  let saveTimer = null;
+  async function save() {
     const deepDelay = Math.min(30, Math.max(3, Number($("deepDelay").value) || 5));
-    $("deepDelay").value = deepDelay;
     await chrome.storage.sync.set({ aliases: $("aliases").value.trim(), deepDelay, badges: $("badges").checked });
-    flash($("saveStatus"), "Saved. Open Scholar profiles update automatically.");
+    flash($("saveStatus"), "Saved ✓ Open Scholar tabs update automatically.");
+  }
+  const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 500); };
+  $("aliases").addEventListener("input", saveSoon);
+  $("deepDelay").addEventListener("input", saveSoon);
+  $("deepDelay").addEventListener("change", () => {
+    $("deepDelay").value = Math.min(30, Math.max(3, Number($("deepDelay").value) || 5));
+    saveSoon();
   });
+  $("badges").addEventListener("change", save);
+
+  if (location.hash === "#welcome") $("welcome").hidden = false;
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 
   $("sjrFile").addEventListener("change", async (event) => {
     const file = event.target.files[0];

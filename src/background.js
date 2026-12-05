@@ -1,8 +1,11 @@
-// Service worker: opens Settings, and answers Top 2% lookups from the bundled index
+// Service worker: welcome page on install, opens Settings, and answers Top 2% lookups from the bundled index
 // (loaded once per worker start, so the Scholar page never parses the 30 MB list).
 importScripts("analyze.js");
 
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+// First install: open the short "how to use" guide.
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("src/options.html#welcome") });
+});
 
 let top2Promise = null;
 
