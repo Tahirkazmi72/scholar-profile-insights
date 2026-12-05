@@ -206,3 +206,29 @@
 .gain { display: inline-block; min-width: 30px; font-weight: 700; color: var(--good); font-variant-numeric: tabular-nums; }
 .spark { display: block; width: 100%; height: 22px; margin-top: 2px; }
 .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+
+/* compact layout */
+.tiles.compact { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.tiles.compact .tile { padding: 5px 8px; }
+.tiles.compact .tile-value { font-size: 16px; }
+.tiles.compact .tile-label { font-size: 11px; }
+.tiles.wide { grid-column: 1 / -1; margin: 0; }
+.note.wide { grid-column: 1 / -1; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 8px; overflow-x: auto; }
+.tab { font: inherit; border: 0; background: none; color: var(--muted); padding: 6px 10px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab-body { max-height: 300px; overflow-y: auto; padding-right: 2px; }
+.tab-body .grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.tab-body .card.filter { margin-top: 0; }
+.panel { padding: 10px 12px; }
+.panel:not(.collapsed) .head { margin-bottom: 8px; }
+.title strong { font-size: 14px; }
+.btn { padding: 4px 9px; font-size: 12.5px; }
+.credit { margin-top: 6px; font-size: 11px; }
+.menu { position: relative; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; min-width: 150px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(16, 24, 40, 0.12); padding: 4px; }
+.menu-item { font: inherit; text-align: left; border: 0; background: none; color: var(--text); padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.menu-item:hover { background: var(--accent-soft); }
