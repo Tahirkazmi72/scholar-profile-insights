@@ -23,7 +23,9 @@
     rawPapers: [],
     details: {},
     result: null,
-    settings: { aliases: [], deepDelay: 5 },
+    settings: { aliases: [], deepDelay: 5, badges: true },
+    changes: null,
+    history: [],
     sjr: null,
     scanning: false,
     stopScan: false,
@@ -36,9 +38,10 @@
   const detailsKey = (id) => `details:${id}`;
 
   async function loadSettings() {
-    const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5, collapsed: false });
+    const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5, collapsed: false, badges: true });
     state.settings.aliases = synced.aliases.split("\n").map((s) => s.trim()).filter(Boolean);
     state.settings.deepDelay = Math.max(3, Number(synced.deepDelay) || 5);
+    state.settings.badges = synced.badges !== false;
     state.collapsed = Boolean(synced.collapsed);
     const local = await store.get("sjrMap");
     state.sjr = local.sjrMap || null;
@@ -106,6 +109,7 @@
         button("CSV", () => download(`${slug()}-publications.csv`, `﻿${SPI.toCsv(state.result.papers)}`, "text/csv")),
         button("JSON", () => download(`${slug()}-insights.json`, JSON.stringify(exportJson(), null, 2), "application/json")),
         button("Copy CV list", copyMarkdown),
+        button("Share card", shareCard),
       );
     }
     actions.append(
@@ -306,10 +310,13 @@
         scanned ? "A free full text that Scholar links on the article page." : "Run Deep scan to check which papers have a free full text."),
       yearChart("Papers per year", r.papersPerYear, "papers"),
       yearChart("Citations per year", r.citationsPerYear, "citations"),
+      trackerCard(),
+      risingCard(r),
       coauthorCard(r),
       healthCard(r),
     );
     panel.append(grid);
+    decorateRows();
 
     if (state.filter) {
       const box = el("div", "card wide filter");
@@ -332,6 +339,177 @@
     panel.append(foot, credit);
   }
 
+  // ---------- citation tracker ----------
+  const historyKey = () => `history:${userId}`;
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  // Compare with the latest snapshot from an earlier day, then save today's.
+  async function updateHistory() {
+    const key = historyKey();
+    const history = (await store.get(key))[key] || [];
+    const previous = [...history].reverse().find((s) => s.date < today());
+    state.changes = SPI.compareSnapshots(previous, state.result);
+    state.history = SPI.upsertSnapshot(history, SPI.makeSnapshot(state.result, today()));
+    await store.set({ [key]: state.history });
+  }
+
+  function sparkline(values) {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("viewBox", "0 0 100 24");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("class", "spark");
+    const max = Math.max(...values, 1);
+    const min = Math.min(...values, 0);
+    const points = values.map((v, i) => {
+      const x = values.length === 1 ? 50 : (i / (values.length - 1)) * 100;
+      const y = 22 - ((v - min) / Math.max(max - min, 1)) * 20;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    const line = document.createElementNS(svgNS, "polyline");
+    line.setAttribute("points", points);
+    svg.append(line);
+    return svg;
+  }
+
+  function signed(n) {
+    return `${n > 0 ? "+" : ""}${n}`;
+  }
+
+  function trackerCard() {
+    const box = el("div", "card");
+    box.append(el("h3", null, "Since your last visit"));
+    const c = state.changes;
+    if (!c) {
+      box.append(el("p", "muted", "First visit recorded. From your next visit (another day) this shows new citations, which papers gained them and how your indices moved."));
+      return box;
+    }
+    const row = el("div", "deltas");
+    [["Citations", c.citations], ["h-index", c.h], ["i10", c.i10], ["New papers", c.added.length]].forEach(([label, n]) => {
+      const d = el("div", `delta ${n > 0 ? "up" : n < 0 ? "down" : ""}`);
+      d.append(el("strong", null, signed(n)), el("span", "muted", label));
+      row.append(d);
+    });
+    box.append(el("p", "muted small", `Compared with ${c.since}`), row);
+    if (c.gained.length) {
+      const list = el("ol", "gained");
+      c.gained.slice(0, 5).forEach(({ paper, delta }) => {
+        const li = el("li");
+        const a = el("a", null, paper.title);
+        a.href = paper.link;
+        a.target = "_blank";
+        a.rel = "noopener";
+        li.append(el("span", "gain", `+${delta}`), a);
+        list.append(li);
+      });
+      box.append(list);
+    } else {
+      box.append(el("p", "muted", "No paper gained citations since then."));
+    }
+    if (state.history && state.history.length > 2) {
+      box.append(el("p", "muted small", `Total citations over ${state.history.length} visits`), sparkline(state.history.map((s) => s.citations)));
+    }
+    return box;
+  }
+
+  function risingCard(r) {
+    const box = el("div", "card");
+    const year = new Date().getFullYear();
+    box.append(el("h3", null, "Rising papers"));
+    const rising = SPI.risingPapers(r.papers, year, 5);
+    if (!rising.length) {
+      box.append(el("p", "muted", r.papers.some((p) => p.citesByYear)
+        ? `No paper was cited in ${year - 1}–${year} yet.`
+        : "Run Deep scan to see which papers are being cited most right now."));
+      return box;
+    }
+    const list = el("ol", "rising");
+    rising.forEach(({ paper, recent }) => {
+      const li = el("li");
+      const a = el("a", null, paper.title);
+      a.href = paper.link;
+      a.target = "_blank";
+      a.rel = "noopener";
+      const years = Object.keys(paper.citesByYear).map(Number).sort((x, y) => x - y);
+      const series = [];
+      for (let y = Math.max(years[0], year - 6); y <= year; y += 1) series.push(paper.citesByYear[y] || 0);
+      li.append(a, el("div", "meta", `${recent} citations in ${year - 1}–${year} · ${paper.citations} total`), sparkline(series));
+      list.append(li);
+    });
+    box.append(list);
+    return box;
+  }
+
+  // ---------- badges in Scholar's own article list ----------
+  const BADGE_STYLE = `
+    .spi-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0; }
+    .spi-b { font: 600 10.5px/1.6 Arial, sans-serif; padding: 0 6px; border-radius: 9px; background: #eef2f7; color: #344054; white-space: nowrap; }
+    .spi-b.journal { background: #e8efff; color: #1a56db; }
+    .spi-b.conference { background: #f0ebff; color: #6941c6; }
+    .spi-b.lead { background: #e6f6f1; color: #0e7c66; }
+    .spi-b.q1 { background: #dcfae6; color: #067647; }
+    .spi-b.q2 { background: #e0f2fe; color: #026aa2; }
+    .spi-b.q3 { background: #fef0c7; color: #93370d; }
+    .spi-b.q4 { background: #fee4e2; color: #b42318; }
+    .spi-b.pdf { background: #ecfdf3; color: #067647; }
+    .spi-b.warn { background: #fee4e2; color: #b42318; }
+  `;
+
+  function ensureBadgeStyle() {
+    if (document.getElementById("spi-badge-style")) return;
+    const s = document.createElement("style");
+    s.id = "spi-badge-style";
+    s.textContent = BADGE_STYLE;
+    document.head.append(s);
+  }
+
+  function badge(text, cls) {
+    return el("span", `spi-b ${cls || ""}`, text);
+  }
+
+  function decorateRows() {
+    if (!state.result || !state.settings.badges) return;
+    ensureBadgeStyle();
+    const byId = {};
+    state.result.papers.forEach((p) => { byId[p.id] = p; });
+    document.querySelectorAll("#gsc_a_b tr.gsc_a_tr").forEach((row) => {
+      const link = row.querySelector("a.gsc_a_at");
+      const href = link ? link.getAttribute("href") || link.getAttribute("data-href") || "" : "";
+      const id = new URLSearchParams(href.split("?")[1] || "").get("citation_for_view");
+      const paper = byId[id];
+      const cell = row.querySelector("td.gsc_a_t");
+      if (!paper || !cell) return;
+      const signature = [paper.type, paper.quartile, paper.position, Boolean(paper.pdf)].join("|");
+      const old = cell.querySelector(".spi-badges");
+      if (old && old.dataset.sig === signature) return;
+      if (old) old.remove();
+      const box = el("div", "spi-badges");
+      box.dataset.sig = signature;
+      if (paper.type !== "unknown") box.append(badge(LABELS.type[paper.type], paper.type));
+      if (paper.quartile) box.append(badge(paper.quartile, paper.quartile.toLowerCase()));
+      if (paper.position === "absent") box.append(badge("Name not found", "warn"));
+      else if (paper.position !== "unknown") box.append(badge(LABELS.position[paper.position], ["first", "last", "solo"].includes(paper.position) ? "lead" : ""));
+      if (paper.pdf) box.append(badge("Free PDF", "pdf"));
+      cell.append(box);
+    });
+  }
+
+  // Scholar adds rows when "Show more" is clicked; badge those too.
+  const rowsBody = document.getElementById("gsc_a_b");
+  if (rowsBody) new MutationObserver(() => decorateRows()).observe(rowsBody, { childList: true });
+
+  async function shareCard() {
+    const canvas = SPI.drawShareCard({ profile: state.profile, result: state.result, developer: "Syed Tahir Ali Shah" });
+    canvas.toBlob((blob) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${slug()}-scholar-card.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }, "image/png");
+    render("Share card saved as a PNG (1200×630, the size LinkedIn uses).");
+  }
+
   // ---------- actions ----------
   function recompute() {
     const papers = state.rawPapers.map((p) => ({ ...p, ...(state.details[p.id] || {}) }));
@@ -348,7 +526,7 @@
     if (state.scanning) return;
     state.scanning = true;
     state.stopScan = false;
-    const todo = state.rawPapers.filter((p) => p.id && !state.details[p.id]);
+    const todo = state.rawPapers.filter((p) => p.id && (!state.details[p.id] || state.details[p.id].v !== SPI.DETAILS_VERSION));
     let done = 0;
     try {
       for (const paper of todo) {
@@ -415,6 +593,7 @@
       state.rawPapers = papers;
       await loadCachedDetails(papers);
       recompute();
+      await updateHistory();
       render();
     } catch (error) {
       render(error instanceof SPI.CaptchaError ? error.message : `Could not read the profile: ${error.message}`);
@@ -423,7 +602,8 @@
 
   chrome.storage.onChanged.addListener((changes) => {
     if (!state.profile) return;
-    if (changes.aliases || changes.deepDelay || changes.sjrMap) {
+    if (changes.aliases || changes.deepDelay || changes.sjrMap || changes.badges) {
+      if (changes.badges && changes.badges.newValue === false) document.querySelectorAll(".spi-badges").forEach((b) => b.remove());
       loadSettings().then(() => { recompute(); render(); });
     }
   });
