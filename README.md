@@ -40,9 +40,11 @@ Scholar page and resume later.
 
 ## Install (developer mode)
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose this folder.
-3. Open a Google Scholar profile. The panel appears above the article list.
+1. Download this repository: **Code → Download ZIP**, then unzip it
+   (or `git clone https://github.com/Tahirkazmi72/scholar-profile-insights`).
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the unzipped folder (the one with `manifest.json`).
+4. Open a Google Scholar profile. The panel appears above the article list.
 
 The toolbar icon opens Settings: name variants, Deep scan speed, SCImago import and cache.
 
