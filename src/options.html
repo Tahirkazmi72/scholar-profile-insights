@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Scholar Profile Insights – Settings</title>
+  <style>
+    body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 20px; color: #1f2328; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    h2 { font-size: 16px; margin: 28px 0 6px; }
+    p.hint { color: #5f6670; margin: 4px 0 10px; }
+    textarea, input[type=number] { font: inherit; width: 100%; padding: 8px; border: 1px solid #d0d5dd; border-radius: 8px; }
+    textarea { min-height: 110px; }
+    input[type=number] { width: 110px; }
+    button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid #1a56db; background: #1a56db; color: #fff; cursor: pointer; }
+    button.secondary { background: #fff; color: #1f2328; border-color: #d0d5dd; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .status { color: #1a7f4b; min-height: 1.5em; }
+    .error { color: #b42318; }
+    code { background: #f2f4f7; padding: 1px 5px; border-radius: 4px; }
+    ol li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Scholar Profile Insights</h1>
+  <p class="hint">Settings are stored in your browser only.</p>
+
+  <h2>Your name variants</h2>
+  <p class="hint">One per line, exactly as Scholar prints them in author lists (for example <code>STA Shah</code>, <code>ST Ali Shah</code>). The profile name is matched automatically; add variants only when a paper shows "Name not found".</p>
+  <textarea id="aliases" spellcheck="false"></textarea>
+
+  <h2>Deep scan speed</h2>
+  <p class="hint">Seconds to wait between article pages. Slower is safer: Scholar shows a CAPTCHA when pages are opened too fast. Minimum 3.</p>
+  <div class="row"><input id="deepDelay" type="number" min="3" max="30" step="1" /> seconds</div>
+
+  <div class="row" style="margin-top:16px"><button id="save">Save settings</button><span id="saveStatus" class="status"></span></div>
+
+  <h2>Journal quartiles (SCImago)</h2>
+  <p class="hint">Quartiles come from the free SCImago Journal Rank list. To load it:</p>
+  <ol>
+    <li>Open <code>scimagojr.com/journalrank.php</code> and click <b>Download data</b> (a <code>.csv</code> file).</li>
+    <li>Choose that file here.</li>
+  </ol>
+  <div class="row"><input id="sjrFile" type="file" accept=".csv,text/csv" /><button id="clearSjr" class="secondary">Remove list</button></div>
+  <p id="sjrStatus" class="status"></p>
+
+  <h2>Cached article details</h2>
+  <p class="hint">Deep scan saves each article's details so it never has to read them twice. Clear the cache to re-read everything (for example after a paper's authors or venue changed).</p>
+  <div class="row"><button id="clearCache" class="secondary">Clear cache</button><span id="cacheStatus" class="status"></span></div>
+
+  <script src="analyze.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

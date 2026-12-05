@@ -1,0 +1,116 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const SPI = require("../src/analyze.js");
+
+const isMe = SPI.buildNameMatcher("Syed Tahir Ali Shah", []);
+
+test("matches Scholar spellings of the profile name", () => {
+  for (const name of ["STA Shah", "ST Ali Shah", "S Tahir Ali Shah", "TA Shah", "Syed Tahir Ali Shah"]) {
+    assert.equal(isMe(name), true, name);
+  }
+  for (const name of ["M Shah", "G Constantinescu", "...", "Shah"]) {
+    assert.equal(isMe(name), false, name);
+  }
+});
+
+test("aliases match exactly", () => {
+  const matcher = SPI.buildNameMatcher("Syed Tahir Ali Shah", ["Tahir Kazmi"]);
+  assert.equal(matcher("Tahir Kazmi"), true);
+});
+
+test("author position", () => {
+  const pos = (s) => SPI.authorPosition(SPI.splitAuthors(s), isMe).position;
+  assert.equal(pos("STA Shah"), "solo");
+  assert.equal(pos("STA Shah, M Mansoor, ..."), "first");
+  assert.equal(pos("G Constantinescu, STA Shah, JP Santos"), "second");
+  assert.equal(pos("A, B, STA Shah, C"), "middle");
+  assert.equal(pos("A, B, STA Shah"), "last");
+  assert.equal(pos("A, B, C, ..."), "unknown");
+  assert.equal(pos("A, B, C"), "absent");
+  // a name at the end of a shortened list is not known to be last
+  assert.equal(pos("A, B, STA Shah, ..."), "middle");
+});
+
+test("venue classification", () => {
+  const c = SPI.classifyVenue;
+  assert.equal(c("J. Pure Appl. Microbiol 14 (2), 1423-1430"), "journal");
+  assert.equal(c("Sensors 26 (4), 1110"), "journal");
+  assert.equal(c("2026 IEEE International Conference on Intelligent Transportation Systems"), "conference");
+  assert.equal(c("Proceedings of the 9th International Conference on Information and Computer Technologies"), "conference");
+  assert.equal(c("ICCDE 2026, Phuket"), "conference");
+  assert.equal(c("arXiv preprint arXiv:2401.00001"), "preprint");
+  assert.equal(c("Zenodo"), "dataset");
+  assert.equal(c("PhD thesis, University of Aveiro"), "thesis");
+  assert.equal(c("Some Venue", "Conference"), "conference");
+  // venues seen on a real profile
+  assert.equal(c("2026 Intelligent Methods, Systems, and Applications (IMSA), 393-400"), "conference");
+  assert.equal(c("Spectrum of Engineering Sciences, 509-524"), "journal");
+  assert.equal(c("Ciência & Tecnologia dos Materiais"), "journal");
+  assert.equal(c("Int. J. Sci. Eng. Res 11 (2), 949-957"), "journal");
+  assert.equal(c(""), "unknown");
+});
+
+test("indices", () => {
+  const cites = [29, 14, 10, 4, 3, 2, 0, 0];
+  assert.equal(SPI.hIndex(cites), 4);
+  assert.equal(SPI.gIndex(cites), 7);
+  assert.equal(SPI.hIndex([]), 0);
+  assert.ok(Math.abs(SPI.eIndex(cites, 4) - Math.sqrt(57 - 16)) < 1e-9);
+});
+
+test("venue name and key strip volume, pages and year", () => {
+  assert.equal(SPI.venueName("J. Pure Appl. Microbiol 14 (2), 1423-1430, 2020"), "J. Pure Appl. Microbiol");
+  assert.equal(SPI.venueName("Sensors 26 (4), 1110"), "Sensors");
+  assert.equal(SPI.venueKey("The Journal of Things"), "journal of things");
+});
+
+test("duplicates", () => {
+  const papers = [
+    { title: "Physio-Digital Twin for Human-Centered IoT Mobility: A Proof-of-Concept on the MariaBike Platform" },
+    { title: "Physio-digital twin for human-centered IoT mobility: a proof of concept on the MariaBike platform" },
+    { title: "Text steganography using character spacing" },
+  ];
+  assert.equal(SPI.findDuplicates(papers).length, 1);
+});
+
+test("analyze end to end", () => {
+  const profile = { name: "Syed Tahir Ali Shah", citationsPerYear: { 2024: 6, 2025: 8, 2026: 15 } };
+  const papers = [
+    { id: "1", title: "A", authors: "STA Shah, M Mansoor, ...", venue: "J. Pure Appl. Microbiol 14 (2), 1423-1430", year: 2020, citations: 29 },
+    { id: "2", title: "B", authors: "ST Ali Shah, A Khan, A Hussain", venue: "Int. J. Sci. Eng. Res 11 (2)", year: 2020, citations: 14 },
+    { id: "3", title: "C", authors: "G Constantinescu, STA Shah", venue: "TEchMA 2025 conference", year: 2025, citations: 0 },
+    { id: "4", title: "D", authors: "X Y, Z W", venue: "", year: null, citations: 1 },
+  ];
+  const r = SPI.analyze(profile, papers, { currentYear: 2026, quartileOf: (name) => (name === "Int. J. Sci. Eng. Res" ? "Q4" : "") });
+  assert.equal(r.metrics.papers, 4);
+  assert.equal(r.metrics.citations, 44);
+  assert.equal(r.metrics.h, 2);
+  assert.equal(r.positions.first, 2);
+  assert.equal(r.positions.last, 1);
+  assert.equal(r.positions.absent, 1);
+  assert.equal(r.types.conference, 1);
+  assert.equal(r.quartiles.Q4, 1);
+  assert.equal(r.notOwner.length, 1);
+  assert.equal(r.missingYear.length, 1);
+  assert.equal(r.missingVenue.length, 1);
+  assert.ok(Math.abs(r.metrics.citationsGrowth - 2 / 6) < 1e-9);
+  assert.equal(r.coauthors[0][1], 1);
+  const csv = SPI.toCsv(r.papers);
+  assert.match(csv.split("\n")[0], /^Title,Authors,My position/);
+  assert.match(SPI.toMarkdown(r.papers, profile.name), /\*\*STA Shah\*\*/);
+});
+
+test("SCImago CSV parsing", () => {
+  const csv = [
+    'Rank;Sourceid;Title;Type;Issn;SJR;SJR Best Quartile;H index',
+    '1;123;"Sensors";journal;"14248220";0,9;Q2;250',
+    '2;456;"The Journal of Things";journal;"12345678, 87654321";1,2;Q1;40',
+    '3;789;"No Quartile Journal";journal;"";0;-;1',
+  ].join("\n");
+  const map = SPI.parseSjrCsv(csv);
+  assert.equal(map[SPI.venueKey("Sensors")], "Q2");
+  assert.equal(map[SPI.venueKey("Journal of Things")], "Q1");
+  assert.equal(map["issn:87654321"], "Q1");
+  assert.equal(Object.keys(map).some((k) => k.includes("no quartile")), false);
+  assert.throws(() => SPI.parseSjrCsv("a;b\n1;2"));
+});
