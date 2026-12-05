@@ -312,7 +312,61 @@
     return map;
   }
 
+  // ---------- citation tracker ----------
+  function makeSnapshot(result, date) {
+    const papers = {};
+    result.papers.forEach((p) => { if (p.id) papers[p.id] = p.citations || 0; });
+    return { date, citations: result.metrics.citations, h: result.metrics.h, i10: result.metrics.i10, count: result.papers.length, papers };
+  }
+
+  // What changed between an older snapshot and the current analysis result.
+  function compareSnapshots(prev, result) {
+    if (!prev) return null;
+    const byId = {};
+    result.papers.forEach((p) => { if (p.id) byId[p.id] = p; });
+    const gained = [];
+    const added = [];
+    Object.values(byId).forEach((p) => {
+      if (!(p.id in prev.papers)) added.push(p);
+      else if ((p.citations || 0) > prev.papers[p.id]) gained.push({ paper: p, delta: p.citations - prev.papers[p.id] });
+    });
+    const removed = Object.keys(prev.papers).filter((id) => !(id in byId)).length;
+    gained.sort((a, b) => b.delta - a.delta);
+    return {
+      since: prev.date,
+      citations: result.metrics.citations - prev.citations,
+      h: result.metrics.h - prev.h,
+      i10: result.metrics.i10 - prev.i10,
+      gained,
+      added,
+      removed,
+    };
+  }
+
+  // Keep one snapshot per day, newest last, at most `limit`.
+  function upsertSnapshot(history, snapshot, limit) {
+    const list = (history || []).filter((s) => s.date !== snapshot.date);
+    list.push(snapshot);
+    list.sort((a, b) => (a.date < b.date ? -1 : 1));
+    return list.slice(-(limit || 180));
+  }
+
+  // ---------- rising papers ----------
+  // Uses per-year citations from Deep scan. "Recent" = this year + last year.
+  function risingPapers(papers, currentYear, limit) {
+    return papers
+      .filter((p) => p.citesByYear && Object.keys(p.citesByYear).length)
+      .map((p) => {
+        const recent = (p.citesByYear[currentYear] || 0) + (p.citesByYear[currentYear - 1] || 0);
+        return { paper: p, recent, share: p.citations ? recent / p.citations : 0 };
+      })
+      .filter((r) => r.recent > 0)
+      .sort((a, b) => b.recent - a.recent || b.share - a.share)
+      .slice(0, limit || 5);
+  }
+
   const api = {
+    makeSnapshot, compareSnapshots, upsertSnapshot, risingPapers,
     classifyVenue, buildNameMatcher, authorPosition, splitAuthors, hIndex, gIndex, eIndex,
     titleSimilarity, findDuplicates, venueName, venueKey, analyze, toCsv, toMarkdown, parseSjrCsv, normalizeTitle,
   };

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Scholar Profile Insights",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Author position, publication types, journal quartiles, open access, extra indices and profile health checks on Google Scholar profiles.",
   "homepage_url": "https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897",
   "icons": {
@@ -24,7 +24,7 @@
   "content_scripts": [
     {
       "matches": ["https://scholar.google.com/citations*"],
-      "js": ["src/analyze.js", "src/scholar.js", "src/content.js"],
+      "js": ["src/analyze.js", "src/scholar.js", "src/sharecard.js", "src/content.js"],
       "run_at": "document_idle"
     }
   ],

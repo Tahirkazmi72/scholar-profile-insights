@@ -114,3 +114,41 @@ test("SCImago CSV parsing", () => {
   assert.equal(Object.keys(map).some((k) => k.includes("no quartile")), false);
   assert.throws(() => SPI.parseSjrCsv("a;b\n1;2"));
 });
+
+test("citation tracker", () => {
+  const profile = { name: "Syed Tahir Ali Shah", citationsPerYear: {} };
+  const before = SPI.analyze(profile, [
+    { id: "a", title: "A", authors: "STA Shah", venue: "Sensors 1 (1)", year: 2020, citations: 10 },
+    { id: "b", title: "B", authors: "STA Shah", venue: "Sensors 1 (1)", year: 2021, citations: 3 },
+  ]);
+  const snap = SPI.makeSnapshot(before, "2026-12-01");
+  const after = SPI.analyze(profile, [
+    { id: "a", title: "A", authors: "STA Shah", venue: "Sensors 1 (1)", year: 2020, citations: 12 },
+    { id: "b", title: "B", authors: "STA Shah", venue: "Sensors 1 (1)", year: 2021, citations: 3 },
+    { id: "c", title: "C", authors: "STA Shah", venue: "Sensors 1 (1)", year: 2026, citations: 0 },
+  ]);
+  const c = SPI.compareSnapshots(snap, after);
+  assert.equal(c.citations, 2);
+  assert.equal(c.added.length, 1);
+  assert.equal(c.gained[0].paper.id, "a");
+  assert.equal(c.gained[0].delta, 2);
+  assert.equal(SPI.compareSnapshots(null, after), null);
+  let h = SPI.upsertSnapshot([], snap);
+  h = SPI.upsertSnapshot(h, { ...snap, citations: 99 });
+  assert.equal(h.length, 1);
+  assert.equal(h[0].citations, 99);
+  h = SPI.upsertSnapshot(h, { ...snap, date: "2026-12-05" });
+  assert.deepEqual(h.map((s) => s.date), ["2026-12-01", "2026-12-05"]);
+});
+
+test("rising papers", () => {
+  const papers = [
+    { title: "old", citations: 30, citesByYear: { 2020: 20, 2021: 10 } },
+    { title: "hot", citations: 9, citesByYear: { 2025: 4, 2026: 5 } },
+    { title: "warm", citations: 6, citesByYear: { 2024: 3, 2025: 3 } },
+    { title: "none", citations: 2 },
+  ];
+  const r = SPI.risingPapers(papers, 2026, 5);
+  assert.deepEqual(r.map((x) => x.paper.title), ["hot", "warm"]);
+  assert.equal(r[0].recent, 9);
+});

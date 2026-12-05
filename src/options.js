@@ -21,16 +21,17 @@
     flash($("cacheStatus"), `${n} articles cached.`);
   }
 
-  const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5 });
+  const synced = await chrome.storage.sync.get({ aliases: "", deepDelay: 5, badges: true });
   $("aliases").value = synced.aliases;
   $("deepDelay").value = synced.deepDelay;
+  $("badges").checked = synced.badges !== false;
   showSjrStatus();
   showCacheStatus();
 
   $("save").addEventListener("click", async () => {
     const deepDelay = Math.min(30, Math.max(3, Number($("deepDelay").value) || 5));
     $("deepDelay").value = deepDelay;
-    await chrome.storage.sync.set({ aliases: $("aliases").value.trim(), deepDelay });
+    await chrome.storage.sync.set({ aliases: $("aliases").value.trim(), deepDelay, badges: $("badges").checked });
     flash($("saveStatus"), "Saved. Open Scholar profiles update automatically.");
   });
 

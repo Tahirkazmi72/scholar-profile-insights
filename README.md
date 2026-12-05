@@ -19,6 +19,13 @@ data is sent anywhere.
 - **Profile health:** possible duplicates, papers where your name is not in the author
   list (often wrongly merged papers), missing year or venue, unclassified venues.
 - **Export:** CSV, JSON, and "Copy CV list" (Markdown grouped by type, your name in bold).
+- **Since your last visit:** each visit (one per day) is saved locally; the panel shows new
+  citations, which papers gained them, changes in h-index and i10, and a citation trend line.
+- **Rising papers:** the papers cited most in the last two years, with a per-year sparkline
+  (after Deep scan).
+- **Badges in Scholar's list:** type, quartile, your author position and "Free PDF" under
+  each paper (can be turned off in Settings).
+- **Share card:** a 1200×630 PNG summary of the profile for LinkedIn, a CV or slides.
 
 ## Deep scan
 

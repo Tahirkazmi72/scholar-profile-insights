@@ -4,6 +4,8 @@
   "use strict";
 
   const PAGE_SIZE = 100;
+  // Bump when loadArticleDetails reads new fields, so Deep scan refreshes old cache entries.
+  const DETAILS_VERSION = 2;
 
   class CaptchaError extends Error {
     constructor() {
@@ -105,7 +107,17 @@
     const venueField = ["Journal", "Conference", "Book", "Source", "Institution", "Patent office"]
       .find((name) => fields[name]);
     const pdfLink = doc.querySelector("#gsc_oci_title_gg a");
+    // Per-year citation bars: z-index 1 is the latest year, as on the profile chart.
+    const years = [...doc.querySelectorAll(".gsc_oci_g_t")].map((el) => Number(text(el)));
+    const lastYear = years.length ? Math.max(...years) : null;
+    const citesByYear = {};
+    doc.querySelectorAll(".gsc_oci_g_a").forEach((bar) => {
+      const z = Number(bar.style.zIndex);
+      if (lastYear && z) citesByYear[lastYear - z + 1] = Number(text(bar)) || 0;
+    });
     return {
+      v: DETAILS_VERSION,
+      citesByYear,
       fullAuthors: fields.Authors || fields.Inventors || "",
       venueField: venueField || "",
       venueName: venueField ? fields[venueField] : "",
@@ -118,6 +130,6 @@
   }
 
   root.SPI = Object.assign(root.SPI || {}, {
-    CaptchaError, sleep, profileUserId, loadAllPapers, loadArticleDetails,
+    CaptchaError, sleep, profileUserId, loadAllPapers, loadArticleDetails, DETAILS_VERSION,
   });
 })(globalThis);
