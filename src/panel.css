@@ -77,6 +77,9 @@
 .muted { color: var(--muted); }
 .note { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
 .foot { margin-top: 12px; }
+.credit { margin-top: 2px; }
+.credit a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.credit a:hover { text-decoration: underline; }
 
 .tiles {
   display: grid;

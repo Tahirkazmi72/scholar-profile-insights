@@ -6,6 +6,8 @@
   const userId = SPI.profileUserId();
   if (!userId || !document.getElementById("gsc_art")) return;
 
+  const DEVELOPER_URL = "https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897";
+
   const LABELS = {
     position: { first: "1st author", second: "2nd author", middle: "Middle", last: "Last author", solo: "Solo", unknown: "Not in shown list", absent: "Name not found" },
     type: { journal: "Journal", conference: "Conference", book: "Book / chapter", preprint: "Preprint", thesis: "Thesis", patent: "Patent", dataset: "Dataset / repo", unknown: "Unclassified" },
@@ -321,7 +323,13 @@
     }
 
     const foot = el("p", "note foot", "Computed in your browser from your public Scholar profile. Quartiles use the SCImago list you import; no data leaves your computer.");
-    panel.append(foot);
+    const credit = el("p", "note credit", "Developed by ");
+    const author = el("a", null, "Syed Tahir Ali Shah");
+    author.href = DEVELOPER_URL;
+    author.target = "_blank";
+    author.rel = "noopener";
+    credit.append(author, " · LinkedIn");
+    panel.append(foot, credit);
   }
 
   // ---------- actions ----------
