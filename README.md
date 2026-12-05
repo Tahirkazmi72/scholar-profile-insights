@@ -50,3 +50,7 @@ node --test test/
 
 `src/analyze.js` holds the pure analysis code (tested in Node); `src/scholar.js` reads
 Scholar pages; `src/content.js` draws the panel; `src/options.*` is the Settings page.
+
+## Developer
+
+Developed by Syed Tahir Ali Shah — [LinkedIn](https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897).
