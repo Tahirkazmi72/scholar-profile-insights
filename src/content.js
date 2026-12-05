@@ -8,7 +8,7 @@
 
   const DEVELOPER_URL = "https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897";
 
-  const TABS = [["overview", "Overview"], ["trends", "Trends"], ["people", "People"], ["health", "Health"], ["indices", "More indices"]];
+  const TABS = [["overview", "Overview"], ["trends", "Trends"], ["people", "People & Top 2%"], ["health", "Health"], ["indices", "More indices"]];
 
   const LABELS = {
     position: { first: "1st author", second: "2nd author", middle: "Middle", last: "Last author", solo: "Solo", unknown: "Not in shown list", absent: "Name not found" },
@@ -378,30 +378,58 @@
     panel.append(credit);
   }
 
-  // ---------- Top 2% scientists (Stanford/Elsevier list) ----------
-  // Filled by loadTop2() when the user has imported the list in Settings.
+  // ---------- Top 2% scientists (Stanford/Elsevier list, bundled) ----------
+  async function loadTop2() {
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: "top2-lookup", name: state.profile.name, affiliation: state.profile.affiliation });
+      state.top2 = reply && reply.ok ? reply : { error: (reply && reply.error) || "lookup failed", matches: [] };
+    } catch (error) {
+      state.top2 = { error: error.message, matches: [] };
+    }
+    render();
+  }
+
+  function rankText(list) {
+    return list ? `#${list.rank.toLocaleString()} overall · #${list.subRank.toLocaleString()} of ${list.subCount.toLocaleString()} in ${list.subfield}` : "not in this list";
+  }
+
   function top2Tile() {
     const t = state.top2;
-    return tile("Top 2%", t.found ? "Listed" : "Not listed", t.found ? `${t.found.list} list ${t.year}: rank ${t.found.rank} in ${t.found.field}` : `No match by name in the ${t.year} list`);
+    if (t.error) return tile("Top 2%", "–", t.error);
+    const best = t.matches[0];
+    if (!best) return tile("Top 2%", "Not listed", `No name match in the ${t.year} Stanford/Elsevier list`);
+    return tile("Top 2%", best.instMatch ? "Listed ✓" : "Possible", `${best.name}, ${best.institution}${best.instMatch ? "" : " (institution not confirmed)"}`);
   }
 
   function top2Card() {
     const box = el("div", "card");
-    box.append(el("h3", null, "World's top 2% scientists"));
+    box.append(el("h3", null, "World's top 2% scientists (Stanford/Elsevier)"));
     const t = state.top2;
     if (!t) {
-      box.append(el("p", "muted", "Checks this profile against the Stanford/Elsevier top-2% list. Import the list once under Settings → Top 2% scientists."));
+      box.append(el("p", "muted", "Checking the list…"));
       return box;
     }
-    if (!t.found) {
-      box.append(el("p", null, `No match for "${state.profile.name}" in the ${t.year} list.`),
-        el("p", "note", "The list is built from Scopus profiles and ranks by a composite citation score within each subfield. A name match is a hint, not proof: check the institution."));
+    if (t.error) {
+      box.append(el("p", "muted", `Could not read the list: ${t.error}`));
       return box;
     }
-    t.matches.forEach((mm) => {
-      box.append(el("p", null, `${mm.list}: rank ${mm.rank} · ${mm.field}`), el("p", "muted small", `${mm.name} · ${mm.institution} (${mm.country})`));
+    if (!t.matches.length) {
+      box.append(el("p", null, `${state.profile.name} is not in the ${t.year} list.`),
+        el("p", "note", "The list covers the top 100,000 scientists by composite citation score and the top 2% of each of 174 subfields, from Scopus data. Most early-career researchers are not in it yet."));
+    }
+    t.matches.slice(0, 4).forEach((m) => {
+      const item = el("div", "top2-item");
+      item.append(
+        el("p", null, `${m.name}${m.instMatch ? " ✓" : ""}`),
+        el("p", "muted small", `${m.institution || "institution not given"} (${String(m.country).toUpperCase()}) · ${m.field}`),
+        el("p", "small", `Career-long: ${rankText(m.career)}`),
+        el("p", "small", `Year ${t.year}: ${rankText(m.single)}`),
+        el("p", "muted small", `Scopus h-index ${m.h} · self-citations ${m.selfPct}%`),
+      );
+      box.append(item);
     });
-    box.append(el("p", "note", "Matched by name; check that the institution is right."));
+    if (t.matches.length) box.append(el("p", "note", "Matched by name. ✓ means the institution also matches the Scholar affiliation; without it, check that this is the same person."));
+    box.append(el("p", "note", "Source: Ioannidis / Elsevier, science-wide author databases, Aug 2025 update (CC BY-NC 3.0)."));
     return box;
   }
 
@@ -661,6 +689,7 @@
       recompute();
       await updateHistory();
       render();
+      loadTop2();
     } catch (error) {
       render(error instanceof SPI.CaptchaError ? error.message : `Could not read the profile: ${error.message}`);
     }

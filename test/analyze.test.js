@@ -152,3 +152,24 @@ test("rising papers", () => {
   assert.deepEqual(r.map((x) => x.paper.title), ["hot", "warm"]);
   assert.equal(r[0].recent, 9);
 });
+
+test("top 2% matching", () => {
+  const index = {
+    inst: ["Stanford University School of Medicine", "Chinese Academy of Sciences", "Hubei Lab"],
+    fields: ["Medicine", "Nano"], subfields: ["General", "Nanoscience"],
+    people: {
+      "ioannidis|j": [["Ioannidis, John P.A.", 0, "usa", 14, 0, 1, 100, 22, 0, 2, 100, 0, 200, 5.1]],
+      "wang|z": [["Wang, Zhong Lin", 1, "chn", 1, 1, 1, 50, 1, 1, 1, 50, 1, 293, 14.3]],
+      "wang|l": [["Wang, Lin", 2, "chn", 25835, 1, 9, 50, null, null, null, null, 1, 40, 3]],
+    },
+  };
+  const m = SPI.matchTop2(index, "John P. A. Ioannidis", "Stanford University");
+  assert.equal(m.length, 1);
+  assert.equal(m[0].instMatch, true);
+  assert.equal(m[0].career.rank, 14);
+  const w = SPI.matchTop2(index, "Zhong Lin Wang", "Georgia Tech");
+  assert.deepEqual(w.map((x) => x.name), ["Wang, Zhong Lin"]);
+  assert.equal(SPI.matchTop2(index, "Syed Tahir Ali Shah", "University of Aveiro").length, 0);
+  const single = SPI.matchTop2(index, "Lin Wang", "Hubei Lab");
+  assert.equal(single[0].single, null);
+});
