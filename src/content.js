@@ -100,7 +100,8 @@
         actions.append(button("Deep scan", deepScan, "btn primary"));
       }
       actions.append(
-        button("CSV", () => download(`${slug()}-publications.csv`, SPI.toCsv(state.result.papers), "text/csv")),
+        // The BOM makes Excel read the file as UTF-8 (names like "António" stay intact).
+        button("CSV", () => download(`${slug()}-publications.csv`, `﻿${SPI.toCsv(state.result.papers)}`, "text/csv")),
         button("JSON", () => download(`${slug()}-insights.json`, JSON.stringify(exportJson(), null, 2), "application/json")),
         button("Copy CV list", copyMarkdown),
       );
