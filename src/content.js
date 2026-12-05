@@ -90,7 +90,13 @@
   function button(label, onClick, cls) {
     const b = el("button", cls || "btn", label);
     b.type = "button";
-    b.addEventListener("click", onClick);
+    b.addEventListener("click", (event) => {
+      if (!contextAlive()) {
+        render(RELOAD_MESSAGE);
+        return;
+      }
+      onClick(event);
+    });
     return b;
   }
 
@@ -616,8 +622,18 @@
     render();
   }
 
+  // After the extension is reloaded or updated, scripts in tabs that were already open
+  // lose access to chrome.* APIs ("Extension context invalidated") until the page reloads.
+  const RELOAD_MESSAGE = "The extension was updated. Refresh this page (F5) to continue; finished papers are saved.";
+  const contextAlive = () => Boolean(globalThis.chrome && chrome.runtime && chrome.runtime.id);
+  const isContextError = (error) => /context invalidated/i.test(String(error && error.message));
+
   async function deepScan() {
     if (state.scanning) return;
+    if (!contextAlive()) {
+      render(RELOAD_MESSAGE);
+      return;
+    }
     state.scanning = true;
     state.stopScan = false;
     const todo = state.rawPapers.filter((p) => p.id && (!state.details[p.id] || state.details[p.id].v !== SPI.DETAILS_VERSION));
@@ -638,9 +654,13 @@
     } catch (error) {
       state.scanning = false;
       recompute();
-      render(error instanceof SPI.CaptchaError
-        ? "Scholar showed a CAPTCHA, so the scan stopped. Solve it on a Scholar page and resume later; finished papers are saved."
-        : `Deep scan error: ${error.message}`);
+      let message = `Deep scan error: ${error.message}`;
+      if (error instanceof SPI.CaptchaError) {
+        message = "Scholar showed a CAPTCHA, so the scan stopped. Solve it on a Scholar page and resume later; finished papers are saved.";
+      } else if (isContextError(error) || !contextAlive()) {
+        message = RELOAD_MESSAGE;
+      }
+      render(message);
     }
   }
 
