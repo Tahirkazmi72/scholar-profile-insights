@@ -365,7 +365,57 @@
       .slice(0, limit || 5);
   }
 
+  // ---------- Top 2% (Stanford/Elsevier) matching ----------
+  const INST_STOP = new Set(["university", "universidade", "universidad", "universite", "universitat", "of", "the", "de", "da", "do", "and", "institute", "college", "school", "national", "state"]);
+
+  function instWords(value) {
+    return normalizeName(value).split(" ").filter((w) => w.length > 2 && !INST_STOP.has(w));
+  }
+
+  // Scopus writes "Surname, Given Names". A record matches when its surname is in the
+  // profile name and every given name (or initial) agrees with the profile's given names.
+  function matchTop2(index, profileName, affiliation) {
+    const tokens = normalizeName(profileName).split(" ").filter(Boolean);
+    if (tokens.length < 2 || !index || !index.people) return [];
+    const surname = tokens[tokens.length - 1];
+    const given = tokens.slice(0, -1);
+    const keys = new Set(given.slice(0, 3).map((g) => `${surname}|${g[0]}`));
+    const aff = new Set(instWords(affiliation));
+    const out = [];
+    keys.forEach((key) => {
+      (index.people[key] || []).forEach((rec) => {
+        const [sur, giv] = String(rec[0]).split(",");
+        const surTokens = normalizeName(sur).split(" ").filter(Boolean);
+        const givTokens = normalizeName(giv).split(" ").filter(Boolean);
+        if (!surTokens.every((t) => tokens.includes(t))) return;
+        if (!givTokens.length) return;
+        const givenOk = givTokens.every((t) => (t.length === 1 ? given.some((g) => g[0] === t) : tokens.includes(t)));
+        // "Wang, Lin" must not match "Zhong Lin Wang": at least two given names (or all
+        // of the profile's, if it has fewer) have to agree.
+        if (!givenOk || givTokens.length < Math.min(given.length, 2)) return;
+        const institution = index.inst[rec[1]] || "";
+        const words = instWords(institution);
+        const instMatch = words.length > 0 && words.filter((w) => aff.has(w)).length / words.length >= 0.5;
+        const hasFullGiven = givTokens.some((t) => t.length > 1);
+        if (!hasFullGiven && !instMatch) return; // initials only: too weak without the institution
+        const list = (base) => (rec[base] == null ? null : {
+          rank: rec[base], subfield: index.subfields[rec[base + 1]] || "", subRank: rec[base + 2], subCount: rec[base + 3],
+        });
+        out.push({
+          name: rec[0], institution, country: rec[2], field: index.fields[rec[11]] || "",
+          career: list(3), single: list(7), h: rec[12], selfPct: rec[13], instMatch,
+        });
+      });
+    });
+    const seen = new Set();
+    return out
+      .filter((m) => { const k = `${m.name}|${m.institution}`; if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((a, b) => Number(b.instMatch) - Number(a.instMatch)
+        || ((a.career && a.career.rank) || 1e9) - ((b.career && b.career.rank) || 1e9));
+  }
+
   const api = {
+    matchTop2,
     makeSnapshot, compareSnapshots, upsertSnapshot, risingPapers,
     classifyVenue, buildNameMatcher, authorPosition, splitAuthors, hIndex, gIndex, eIndex,
     titleSimilarity, findDuplicates, venueName, venueKey, analyze, toCsv, toMarkdown, parseSjrCsv, normalizeTitle,

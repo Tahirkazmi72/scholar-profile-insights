@@ -25,6 +25,9 @@ data is sent anywhere.
   (after Deep scan).
 - **Badges in Scholar's list:** type, quartile, your author position and "Free PDF" under
   each paper (can be turned off in Settings).
+- **World's top 2% scientists:** checks the profile name against the bundled Stanford/Elsevier
+  list (Aug 2025 update, 2024 data; career-long and single-year), with overall and subfield rank.
+  Matched by name, with a check mark when the institution also matches.
 - **Share card:** a 1200×630 PNG summary of the profile for LinkedIn, a CV or slides.
 
 ## Deep scan
@@ -61,3 +64,11 @@ Scholar pages; `src/content.js` draws the panel; `src/options.*` is the Settings
 ## Developer
 
 Developed by Syed Tahir Ali Shah — [LinkedIn](https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897).
+
+## Data sources
+
+- Top 2% list: Ioannidis JPA / Elsevier, "Updated science-wide author databases of standardized
+  citation indicators", August 2025 data-update (v8), doi:10.17632/btchxktzyw.8, licensed
+  CC BY-NC 3.0. `data/top2.json.gz` is a compact index built from Table 1 (career and single
+  year). Because of the NC licence this extension must stay free.
+- Journal quartiles: SCImago Journal Rank, imported by the user.
