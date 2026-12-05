@@ -375,12 +375,12 @@
     panel.append(body);
     decorateRows();
 
-    const credit = el("p", "note credit", "Computed in your browser · Developed by ");
-    const author = el("a", null, "Syed Tahir Ali Shah");
-    author.href = DEVELOPER_URL;
-    author.target = "_blank";
-    author.rel = "noopener";
-    credit.append(author, " (LinkedIn)");
+    const credit = el("p", "note credit");
+    const follow = el("a", null, "Follow on LinkedIn");
+    follow.href = DEVELOPER_URL;
+    follow.target = "_blank";
+    follow.rel = "noopener";
+    credit.append("Developed by ", el("strong", null, "Syed Tahir Ali Shah"), " — ", follow);
     panel.append(credit);
   }
 
