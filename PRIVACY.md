@@ -1,6 +1,6 @@
 # Privacy policy – Scholar Profile Insights
 
-_Last updated: 5 December 2026_
+_Last updated: 7 December 2026_
 
 Scholar Profile Insights is a free Chrome extension that shows extra statistics on
 Google Scholar profile pages.
@@ -17,6 +17,13 @@ Google Scholar profile pages.
   recently viewed profiles, and the SCImago journal list if you import one.
 - Settings are synced through your Chrome account if you use Chrome Sync; everything
   else stays on the device.
+- Citation alerts (optional): twice a day the extension checks the public Scholar pages
+  of the profiles you follow and shows a Chrome notification when they gain citations.
+  The check runs in your browser and contacts only scholar.google.com.
+- Share card (optional): when you click Share to LinkedIn, Facebook or X, the card image
+  and caption are kept in extension storage for up to 3 minutes and attached once to a
+  new post draft on that site. Nothing is posted until you click Post, and the extension
+  does nothing else on these sites.
 - No analytics, no advertising, no tracking, no personal information is collected.
 
 **Removing data**
