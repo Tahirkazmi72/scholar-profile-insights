@@ -278,6 +278,71 @@
     }).join("\n\n");
   }
 
+  // Self-citations: a citing work is a self-citation when the profile's Scholar ID is linked in its
+  // author line, or one of its listed authors matches the profile name. Shortened author lists ("…")
+  // can hide the name, so the count is a lower bound.
+  function selfCitations(papers, citedBy, isMe, userId) {
+    let checked = 0, self = 0, truncated = 0;
+    const perPaper = papers.map((p) => {
+      const items = citedBy[p.id] || null;
+      if (!items) return { paper: p, scanned: false, self: 0, checked: 0, independent: p.citations };
+      const marks = items.map((c) => (userId && c.users.includes(userId)) || c.authors.some((a) => isMe(a)));
+      const s = marks.filter(Boolean).length;
+      checked += items.length; self += s; truncated += items.filter((c, i) => !marks[i] && c.truncated).length;
+      return { paper: p, scanned: true, self: s, checked: items.length, independent: Math.max(0, p.citations - s) };
+    });
+    const citing = [];
+    papers.forEach((p) => (citedBy[p.id] || []).forEach((c) => {
+      citing.push({ ...c, cites: p, self: (userId && c.users.includes(userId)) || c.authors.some((a) => isMe(a)) });
+    }));
+    return {
+      checked, self, truncated,
+      share: checked ? self / checked : 0,
+      scannedPapers: perPaper.filter((x) => x.scanned).length,
+      hWithout: hIndex(perPaper.map((x) => x.independent)),
+      perPaper: perPaper.filter((x) => x.scanned && x.self).sort((a, b) => b.self - a.self),
+      citing: citing.sort((a, b) => (b.year || 0) - (a.year || 0)),
+    };
+  }
+
+  // CV publication list as an HTML document that Microsoft Word, LibreOffice and Google Docs open directly
+  // (saved as .doc). IEEE-like style, grouped by type, newest first, the profile owner in bold.
+  const GROUP_TITLES = { journal: "Journal articles", conference: "Conference papers", book: "Books and chapters", preprint: "Preprints",
+    thesis: "Theses", patent: "Patents", dataset: "Datasets and software", unknown: "Other publications" };
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function toWordHtml(papers, profile, metrics, dateText) {
+    const name = (profile && profile.name) || "";
+    const groups = {};
+    papers.forEach((p) => { (groups[p.type || "unknown"] = groups[p.type || "unknown"] || []).push(p); });
+    const order = ["journal", "conference", "book", "preprint", "thesis", "patent", "dataset", "unknown"];
+    let n = 0;
+    const sections = order.filter((t) => groups[t]).map((type) => {
+      const items = groups[type].slice().sort((a, b) => (b.year || 0) - (a.year || 0) || b.citations - a.citations).map((p) => {
+        n += 1;
+        const list = p.authorList && p.authorList.length ? p.authorList : splitAuthors(p.fullAuthors || p.authors);
+        const authors = list.map((a, idx) => {
+          const mine = p.positionIndex >= 0 ? idx === p.positionIndex : a === name;
+          return mine ? `<b>${escapeHtml(a)}</b>` : escapeHtml(a);
+        }).join(", ");
+        const extras = [p.quartile ? `${escapeHtml(p.quartile)}` : "", p.citations ? `cited by ${p.citations}` : ""].filter(Boolean).join(", ");
+        return `<p class="ref">[${n}] ${authors}, &ldquo;${escapeHtml(p.title)},&rdquo; <i>${escapeHtml(p.venue || "")}</i>${p.year ? `, ${p.year}` : ""}.${extras ? ` <span class="x">(${extras})</span>` : ""}</p>`;
+      });
+      return `<h2>${GROUP_TITLES[type]} (${items.length})</h2>
+${items.join("\n")}`;
+    });
+    const m = metrics || {};
+    const summary = [`${papers.length} publications`, m.citations != null ? `${m.citations} citations` : "", m.h != null ? `h-index ${m.h}` : "", m.i10 != null ? `i10-index ${m.i10}` : ""].filter(Boolean).join(" · ");
+    return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><title>${escapeHtml(name)} – Publications</title>
+<style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt}h1{font-size:18pt;margin:0}h2{font-size:13pt;color:#1a56db;border-bottom:1px solid #ccc;margin-top:16pt}.sub{color:#555;margin:2pt 0 10pt}.ref{margin:0 0 6pt 24pt;text-indent:-24pt}.x{color:#666}</style></head>
+<body><h1>${escapeHtml(name)}</h1>
+<p class="sub">${escapeHtml((profile && profile.affiliation) || "")}<br>${escapeHtml(summary)} (Google Scholar${dateText ? `, ${escapeHtml(dateText)}` : ""})</p>
+${sections.join("\n")}
+</body></html>`;
+  }
+
   // SCImago CSV: semicolon separated, header includes "Title" and "SJR Best Quartile".
   function parseSjrCsv(text) {
     const lines = String(text || "").split(/\r?\n/).filter(Boolean);
@@ -414,11 +479,37 @@
         || ((a.career && a.career.rank) || 1e9) - ((b.career && b.career.rank) || 1e9));
   }
 
+  // Next steps for the citation metrics: which papers move the h-index and i10-index,
+  // and how far the next round citation milestone is. Uses only the counts on the profile.
+  const MILESTONES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+  function goals(papers) {
+    const sorted = papers.filter((p) => Number.isFinite(p.citations)).slice().sort((a, b) => b.citations - a.citations);
+    const total = sorted.reduce((sum, p) => sum + p.citations, 0);
+    const h = hIndex(sorted.map((p) => p.citations));
+    const target = h + 1;
+    const core = sorted.slice(0, target);
+    const hNeeds = core.length < target ? null
+      : core.filter((p) => p.citations < target).map((p) => ({ paper: p, need: target - p.citations }));
+    const i10Near = sorted.filter((p) => p.citations < 10 && p.citations >= 5).slice(0, 5).map((p) => ({ paper: p, need: 10 - p.citations }));
+    const next = MILESTONES.find((m) => m > total) || null;
+    return {
+      h, nextH: target,
+      hNeeds,                                   // null: not enough papers yet
+      hNeedTotal: hNeeds ? hNeeds.reduce((s, x) => s + x.need, 0) : null,
+      papersMissing: core.length < target ? target - core.length : 0,
+      i10: sorted.filter((p) => p.citations >= 10).length,
+      i10Near,
+      citations: total,
+      milestone: next, milestoneNeed: next ? next - total : null,
+      milestoneShare: next ? total / next : 1,
+    };
+  }
+
   const api = {
-    matchTop2,
+    matchTop2, goals,
     makeSnapshot, compareSnapshots, upsertSnapshot, risingPapers,
     classifyVenue, buildNameMatcher, authorPosition, splitAuthors, hIndex, gIndex, eIndex,
-    titleSimilarity, findDuplicates, venueName, venueKey, analyze, toCsv, toMarkdown, parseSjrCsv, normalizeTitle,
+    titleSimilarity, findDuplicates, venueName, venueKey, analyze, toCsv, toMarkdown, toWordHtml, escapeHtml, selfCitations, parseSjrCsv, normalizeTitle,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.SPI = Object.assign(root.SPI || {}, api);
