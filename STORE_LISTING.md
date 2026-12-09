@@ -11,45 +11,30 @@ Insights for Google Scholar profiles: author position, Q1–Q4, Top 2% scientist
 
 **Description:**
 
-Scholar Profile Insights adds a compact panel to any Google Scholar profile page and shows
-what Scholar itself does not. Free, no account, and everything is computed in your browser.
+Scholar Profile Insights adds a compact panel to Google Scholar profile pages and explains a researcher's record in plain language. It is free, needs no account, and does all of its work inside your browser.
 
-WHAT YOU SEE
-• Key numbers at a glance: papers, citations, h-index, i10, share of papers in a lead role,
-  citation growth. Point at any number to see what it means.
-• Author position: how many papers you wrote as first, second, middle, last or solo author.
-• Publication types: journal, conference, book chapter, preprint, thesis, patent, dataset.
-• Journal quartiles Q1–Q4 from the free SCImago list (import it once in Settings).
-• Open access: which papers have a free full text.
-• World's top 2% scientists: checks the profile against the Stanford/Elsevier list
-  (career-long and single-year, with overall and subfield rank).
-• Since your last visit: new citations, which papers gained them, h-index changes.
-• Rising papers: the papers being cited most right now.
-• Profile health: possible duplicates, papers merged into the profile by mistake,
-  missing years or venues.
-• More indices: g-index, m-quotient, hI-norm, e-index, fractional citations, academic age.
-• Badges in Scholar's own list: type, quartile, your position and "Free PDF" under each paper.
+What it shows
+• A summary of the profile's main citation numbers and how they have grown, with a short explanation when you point at a number.
+• How often the researcher appears as first, middle or last author.
+• The kind of each publication and, if you import the free SCImago list, the quartile of each journal.
+• Which papers have a free full text.
+• Whether the researcher appears in the Stanford/Elsevier list of the world's most-cited scientists.
+• What changed since your last visit: new citations and the papers that received them.
+• Possible problems in the profile, such as duplicate entries or papers added by mistake.
 
-USEFUL TOOLS
-• Search your papers by title, venue or co-author.
-• Click any bar to list exactly those papers.
-• Export to Excel (CSV) or JSON, or copy a CV-ready publication list.
-• Share card: a LinkedIn-sized image of your numbers.
-• Toolbar button: find any researcher on Scholar and reopen recent profiles.
+Tools
+• Search a profile's papers and click any chart to see the papers behind it.
+• Export the list as a spreadsheet or copy a publication list for your CV.
+• Create a summary card image and attach it to a new LinkedIn, Facebook or X post. Nothing is posted until you click Post.
+• Turn on optional alerts to be told when a profile you follow gains citations.
 
-DEEP SCAN
-Scholar's list shortens author lists. Deep scan reads each article page slowly (to avoid a
-CAPTCHA) for full author lists, exact types, citations per year and PDF links. Results are
-saved, so each paper is read only once.
+Deep scan
+Google Scholar shortens author lists. Deep scan opens each article page slowly, to avoid a CAPTCHA, to read the full author list and yearly citations. Results are saved, so each paper is read only once.
 
-PRIVACY
-No server, no tracking, no analytics. Data stays in your browser.
+Privacy
+There is no server, no tracking and no analytics. Your data stays in your browser.
 
-Top 2% data: Ioannidis JPA / Elsevier, science-wide author databases of standardized
-citation indicators, Aug 2025 update (doi:10.17632/btchxktzyw.8), CC BY-NC 3.0.
-Not affiliated with or endorsed by Google.
-
-Developed by Syed Tahir Ali Shah — https://pt.linkedin.com/in/syed-tahir-ali-shah-a1582897
+Most-cited scientists data: Ioannidis JPA / Elsevier, Aug 2025 update (doi:10.17632/btchxktzyw.8), CC BY-NC 3.0. Not affiliated with or endorsed by Google.
 
 **Website (homepage):** https://github.com/Tahirkazmi72/scholar-profile-insights
 **Support URL:** https://github.com/Tahirkazmi72/scholar-profile-insights/issues

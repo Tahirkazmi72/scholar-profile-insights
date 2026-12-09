@@ -173,3 +173,68 @@ test("top 2% matching", () => {
   const single = SPI.matchTop2(index, "Lin Wang", "Hubei Lab");
   assert.equal(single[0].single, null);
 });
+
+test("goals: next h-index, i10 and milestone", () => {
+  const papers = [29, 14, 10, 5, 3, 2, 1, 0].map((c, i) => ({ title: `P${i}`, citations: c }));
+  const g = SPI.goals(papers);
+  assert.equal(g.h, 4);
+  assert.equal(g.nextH, 5);
+  assert.deepEqual(g.hNeeds.map((x) => [x.paper.title, x.need]), [["P4", 2]]);
+  assert.equal(g.hNeedTotal, 2);
+  assert.equal(g.citations, 64);
+  assert.equal(g.milestone, 100);
+  assert.equal(g.milestoneNeed, 36);
+  assert.deepEqual(g.i10Near.map((x) => x.need), [5]);
+  const g2 = SPI.goals([{ citations: 9 }, { citations: 4 }, { citations: 4 }, { citations: 1 }]);
+  assert.equal(g2.h, 3);
+  assert.deepEqual(g2.hNeeds.map((x) => x.need), [3]);  // the 4th paper (1 cite) needs 3 to reach 4
+  assert.equal(SPI.goals([{ citations: 3 }]).papersMissing, 1);
+});
+
+test("Word CV export: grouped, owner in bold, escaped", () => {
+  const papers = [
+    { type: "journal", title: "A <b> & C", venue: "Sensors", year: 2024, citations: 3, quartile: "Q1", authorList: ["STA Shah", "J Santos"], positionIndex: 0 },
+    { type: "conference", title: "Conf paper", venue: "ICICT", year: 2026, citations: 0, authors: "M Khan, Syed Tahir Ali Shah" },
+  ];
+  const html = SPI.toWordHtml(papers, { name: "Syed Tahir Ali Shah", affiliation: "University of Aveiro" }, { citations: 3, h: 1, i10: 0 }, "December 2026");
+  assert.match(html, /<h2>Journal articles \(1\)<\/h2>/);
+  assert.match(html, /<h2>Conference papers \(1\)<\/h2>/);
+  assert.match(html, /\[1\] <b>STA Shah<\/b>, J Santos, &ldquo;A &lt;b&gt; &amp; C,&rdquo; <i>Sensors<\/i>, 2024\. <span class="x">\(Q1, cited by 3\)<\/span>/);
+  assert.match(html, /\[2\] M Khan, <b>Syed Tahir Ali Shah<\/b>/);
+  assert.match(html, /2 publications · 3 citations · h-index 1 · i10-index 0/);
+});
+
+const Alerts = require("../src/alerts.js");
+test("citation alerts: parse profile HTML and find gains", () => {
+  const row = (id, title, c) => `<tr class="gsc_a_tr"><td class="gsc_a_t"><a href="/citations?view_op=view_citation&amp;hl=en&amp;user=U&amp;citation_for_view=U:${id}" class="gsc_a_at">${title}</a></td><td class="gsc_a_c"><a href="x" class="gsc_a_ac gs_ibl">${c}</a></td></tr>`;
+  const page = (total, a, b) => `<div id="gsc_prf_in">Syed Tahir Ali Shah</div><table id="gsc_rsb_st"><tbody><tr><td class="gsc_rsb_std">${total}</td><td class="gsc_rsb_std">58</td></tr></tbody></table>${row("a1", "Paper &amp; One", a)}${row("b2", "Paper Two", b)}`;
+  const before = Alerts.parseProfileHtml(page(65, 29, ""));
+  assert.equal(before.total, 65);
+  assert.equal(before.name, "Syed Tahir Ali Shah");
+  assert.deepEqual(before.papers["U:a1"], { title: "Paper & One", citations: 29 });
+  assert.equal(before.papers["U:b2"].citations, 0);
+  const now = Alerts.parseProfileHtml(page(68, 31, 1));
+  const g = Alerts.citationGains(before, now);
+  assert.equal(g.gained, 3);
+  assert.deepEqual(g.papers.map((p) => [p.title, p.gain]), [["Paper & One", 2], ["Paper Two", 1]]);
+  assert.equal(Alerts.parseProfileHtml("please solve the recaptcha").blocked, true);
+});
+
+test("self-citations: by Scholar ID or name, h-index without them", () => {
+  const isMe2 = SPI.buildNameMatcher("Syed Tahir Ali Shah", []);
+  const papers = [{ id: "a", citations: 3 }, { id: "b", citations: 2 }, { id: "c", citations: 2 }];
+  const citedBy = {
+    a: [{ title: "x", authors: ["STA Shah", "J Santos"], users: [], truncated: false, year: 2025 },
+      { title: "y", authors: ["M Khan"], users: ["ME"], truncated: true, year: 2024 },
+      { title: "z", authors: ["A Other"], users: [], truncated: false, year: 2026 }],
+    b: [{ title: "w", authors: ["B Other", "C Other"], users: [], truncated: true, year: 2023 },
+      { title: "v", authors: ["D Other"], users: [], truncated: false, year: 2022 }],
+  };
+  const r = SPI.selfCitations(papers, citedBy, isMe2, "ME");
+  assert.equal(r.checked, 5);
+  assert.equal(r.self, 2);
+  assert.equal(r.truncated, 1);
+  assert.equal(r.scannedPapers, 2);
+  assert.equal(r.hWithout, 2); // independent: a=1, b=2, c=2 (not scanned)
+  assert.deepEqual(r.citing.map((c) => [c.title, c.self]), [["z", false], ["x", true], ["y", true], ["w", false], ["v", false]]);
+});
